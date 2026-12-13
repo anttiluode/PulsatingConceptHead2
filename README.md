@@ -2,7 +2,7 @@
 
 Can a small controller learn when an internal intervention helps a frozen model answer a question? First check what information the intervention directions contain. Then give the controller credit for getting answers right.
 
-This is a new experiment following [PulsatingConceptHead](https://github.com/anttiluode/PulsatingConceptHead/tree/734ff10a9bf1cab304838f7c8aa07dba749fc464). The Qwen loader and crossed prompt harvest come from that MIT-licensed revision. No Qwen3-1.7B results are claimed here yet.
+This is a new experiment following [PulsatingConceptHead](https://github.com/anttiluode/PulsatingConceptHead/tree/734ff10a9bf1cab304838f7c8aa07dba749fc464). The Qwen loader and crossed prompt harvest come from that MIT-licensed revision. See the [first Qwen run and follow-up protocol](FOLLOWUP.md).
 
 ## Start with the existing harvest
 
