@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from arrow import evaluate
 from norm_audit import audit, run, score
-from transplant import cases, prompts, targets, batch_run, summary, examples
+from transplant import run as sweep, encode, cases, prompts, targets, batch_run, summary, examples
 from harvest import Qwen
 
 
@@ -45,7 +45,7 @@ class Audits(unittest.TestCase):
             self.assertEqual(new,d+e+k)
             self.assertNotEqual(d+b+k,new)
             self.assertNotEqual(a+e+k,new)
-            self.assertTrue(all(str(new) not in p for p in prompts(c,'total')))
+            self.assertTrue(all(str(new) not in p.splitlines()[-1] for p in prompts(c,'total')))
 
     def test_tiny_transplant(self):
         import torch
@@ -61,6 +61,14 @@ class Audits(unittest.TestCase):
         cfg = Qwen3Config(vocab_size=128,hidden_size=32,intermediate_size=48,num_hidden_layers=3,
                           num_attention_heads=4,num_key_value_heads=2,head_dim=8)
         q = Qwen(Qwen3ForCausalLM(cfg), Tokens())
+        seq, _, pos = encode(q,cases(2),'total')
+        self.assertEqual(pos, bytes(seq[0]).rindex(b')'))
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            sweep(q,Path(d),n=4,layers=[0])
+            self.assertTrue((Path(d)/'baseline.md').exists())
+            self.assertFalse((Path(d)/'transplant.json').exists())
+            with self.assertRaises(FileExistsError):
+                sweep(q,Path(d),n=4,layers=[0])
         self.assertEqual(len(examples(q,cases(2)[0],1,3)),4)
         for task in ('total','subtotal'):
             rows = batch_run(q,cases(4),task,[0,1,2])

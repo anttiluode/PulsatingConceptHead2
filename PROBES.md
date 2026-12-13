@@ -30,7 +30,17 @@ The descriptive profile uses all 96 generated passages. Norm is mean residual le
 
 ## 2. Can a subtotal cross contexts?
 
-Consider a receiver **(3 + 1) + 3 = 7** and donor **(1 + 4) + 1 = 6**. At the closing parenthesis the donor has seen only (1 + 4). If its subtotal transfers, the receiver should produce **8**, absent from both prompts. The donor's own final answer is 6. Changing just one receiver operand to the corresponding donor operand cannot yield 8.
+### First run · invalid answer position
+
+The [original data](https://github.com/anttiluode/PulsatingConceptHead2/blob/4bbaae5/runs/transplant.json) contain zero native digit winners across 80 clean receiver prompts and all 8,960 patched decisions. The original prompts ended at "=" or "is" before the usual space. The old format saved -1 for any non-digit, so the exact winning token is unknown. The reported 0/40 cannot establish arithmetic failure. Self-patches and last-block boundary patches reproduced the original digit logits exactly, and last-block answer patches reproduced the donor digit logits.
+
+On the subtotal prompt, the highest scoring digit was the first operand in every clean receiver and donor. At the answer site, the donor's first operand won among digits in 0/40 cases at block 20, 36/40 at 21 and 40/40 at 22. At the closing parenthesis the recipient's first operand remained the preferred digit at every block. This concerns digit ranking under a vocabulary restriction. No subtotal transfer was established.
+
+### Revised run
+
+The default destination is now runs/transplant_v2. Use a fresh --out path on a repeat. Three worked examples specify the expected format, including a space immediately before the digit. Every digit boundary and the last closing parenthesis are checked. baseline.json includes the native winning token ID and text. baseline.md reports native accuracy on unpatched prompts. For each task the script skips the sweep unless at least half the pairs have correct native receiver, donor and literal hybrid responses together. This is a practical screening threshold selected after the failed first run. The paired transfer counts and clean eligibility now use full vocabulary predictions. Digit-only scores remain secondary diagnostics.
+
+Consider a receiver **(3 + 1) + 3 = 7** and donor **(1 + 4) + 1 = 6**. At the closing parenthesis the donor has seen only (1 + 4). If its subtotal transfers, the receiver should produce **8**, absent from both query expressions. The donor's own final answer is 6. Changing just one receiver operand to the corresponding donor operand cannot yield 8.
 
 The fixed set has 40 pairs, balanced between larger and smaller donor subtotals. Terms and targets repeat, so treat percentages as descriptive. Each block is patched in a separate forward pass on frozen Qwen3-1.7B. Within a pass, replace the entire residual at one aligned token after that block. No answers are supplied.
 
@@ -45,6 +55,6 @@ The main contrast is boundary minus same_sum on hybrid-versus-original logit cha
 
 runs/transplant.md separates all pairs from those where the receiver, donor and literal hybrid problem were all solved cleanly. The latter is a selected subset. Accuracy uses competition among ten digit tokens. Native hybrid checks the entire vocabulary. Delta measures change from the clean recipient in logit(hybrid) minus logit(original). For the subtotal prompt, donor and hybrid coincide by construction. The report includes both for consistency. runs/transplant.json preserves individual scores.
 
-The subtotal prompt asks for the first step of an explanation. runs/examples.md shows greedy continuations for the first two pairs at blocks 14 and 21, using one patch during prefill. This tests explicit reporting of a subtotal. It does not measure explanation quality. A positive hybrid result could also arise from transferring both operands and computing later. Establishing an abstract subtotal or a specific L14-to-L21 pathway would require further interventions. A null result applies only to this site, format and patch.
+The subtotal prompt requests only the intermediate sum. runs/examples.md shows greedy format continuations for the first two pairs at blocks 14 and 21, using one patch during prefill. This tests explicit reporting of a subtotal. It does not measure explanation quality. A positive hybrid result could also arise from transferring both operands and computing later. Establishing an abstract subtotal or a specific L14-to-L21 pathway would require further interventions. A null result applies only to this site, format and patch.
 
 Run `python3.13 -m unittest -v` for the CPU tests.

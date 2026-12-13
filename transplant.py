@@ -34,8 +34,15 @@ def cases(n):
 
 def prompts(case, task):
     a,b,c,d,e,k = case
-    suffix = ' =' if task=='total' else '. First, the sum inside the parentheses is'
-    return [f'({x} + {y}) + {z}'+suffix for x,y,z in
+    # Include the space before the first digit. Both tasks use the same examples.
+    if task == 'total':
+        prefix = "(2 + 2) + 1 = 5\n(1 + 3) + 2 = 6\n(2 + 1) + 1 = 4\n"
+        suffix = ' = '
+    else:
+        prefix = ("Report only the sum inside the parentheses.\n"
+                  "(2 + 2) + 1 : 4\n(1 + 3) + 2 : 4\n(2 + 1) + 1 : 3\n")
+        suffix = ' : '
+    return [prefix+f'({x} + {y}) + {z}'+suffix for x,y,z in
             [(a,b,c),(d,e,k),(b,a,k),(d,e,c)]]
 
 
@@ -52,13 +59,13 @@ def encode(q, cases_, task):
     digits = [q.ids(str(i)) for i in range(10)]
     if any(len(d)!=1 for d in digits) or len(set(d[0] for d in digits))!=10:
         raise ValueError('Need ten distinct single digit tokens')
-    boundary = q.ids(texts[0].split(')')[0]+')')
+    boundary = q.ids(texts[0].rsplit(')',1)[0]+')')
     pos = len(boundary)-1
     if len(set(map(len,seq)))!=1:
         raise ValueError('Prompt alignment failed')
     for s,ids in zip(texts,seq):
-        if (ids[:pos+1]!=q.ids(s.split(')')[0]+')') or ids[pos]!=boundary[-1]
-                or q.ids(s+'7')!=ids+digits[7]):
+        if (ids[:pos+1]!=q.ids(s.rsplit(')',1)[0]+')') or ids[pos]!=boundary[-1]
+                or any(q.ids(s+str(i))!=ids+digits[i] for i in range(10))):
             raise ValueError('Tokenizer boundary differs across cases')
     return seq,[v[0] for v in digits],pos
 
@@ -82,7 +89,7 @@ def batch_run(q, items, task, layers):
 
     def pack(v,token):
         return dict(best=int(v.argmax()),native=digits.index(token) if token in digits else -1,
-                    logits=v.tolist())
+                    top_id=token,top_text=q.tok.decode([token]),logits=v.tolist())
 
     rows = [dict(inputs=list(case), task=task, targets=targets(case,task), patches={}) for case in items]
     with t.inference_mode():
@@ -162,16 +169,16 @@ def summary(rows,layers):
         part = [r for r in rows if r['task']==task]
         if not part:
             continue
-        eligible = [r for r in part if all(r['clean'][j]['best']==v
+        eligible = [r for r in part if all(r['clean'][j]['native']==v
                                            for j,v in zip((0,1,3),r['targets']))]
-        rate = lambda j: np.mean([r['clean'][j]['best']==r['targets'][0] for r in part])
-        lines += ['',f'## {task}', '',f'Clean receiver {rate(0):.3f}. Clean receiver, donor and hybrid all correct: '
+        rate = lambda j: np.mean([r['clean'][j]['native']==r['targets'][0] for r in part])
+        lines += ['',f'## {task}', '',f'Native clean receiver {rate(0):.3f}. Clean receiver, donor and hybrid all correct: '
                   f'{len(eligible)}/{len(part)}.', '']
         for name,subset in [('All',part),('All three clean answers correct',eligible)]:
             if not subset:
                 continue
             if task=='total':
-                lines += [f'### {name} · paired transfer', '',
+                lines += [f'### {name} · paired native transfer', '',
                           '|Block|Hybrid wins vs same sum|Losses|Mean extra logit shift|',
                           '|---|---:|---:|---:|']
                 for i in layers:
@@ -179,7 +186,7 @@ def summary(rows,layers):
                     for r in subset:
                         p = r['patches'][str(i)]
                         target = r['targets'][2]
-                        changes.append(int(p['boundary']['best']==target)-int(p['same_sum']['best']==target))
+                        changes.append(int(p['boundary']['native']==target)-int(p['same_sum']['native']==target))
                     delta = metrics(subset,i,'boundary')[4]-metrics(subset,i,'same_sum')[4]
                     lines.append(f'|{i}|{changes.count(1)}|{changes.count(-1)}|{delta:+.4f}|')
                 lines.append('')
@@ -201,9 +208,34 @@ def run(q,out,n=40,batch=4,layers=None):
     if not layers or min(layers)<0 or max(layers)>=count:
         raise ValueError('Invalid block list')
     items = cases(n)
+    if any((out/name).exists() for name in ('baseline.json','transplant.json','transplant.md','examples.md')):
+        raise FileExistsError('Use --out with a fresh directory to preserve previous runs')
     out.mkdir(exist_ok=True,parents=True)
     rows = []
+    audit = ['# Native answer position check', '',
+             'Each digit competes against the entire vocabulary. A sweep requires at least half the triples correct.',
+             '', '|Task|Receiver|Donor|Hybrid|All three|Sweep|','|---|---:|---:|---:|---:|---|']
+    baselines = []
+    passed = []
     for task in ('total','subtotal'):
+        clean = []
+        for j in range(0,n,batch):
+            clean.extend(batch_run(q,items[j:j+batch],task,[]))
+        baselines.extend(clean)
+        ok = np.array([[r['clean'][j]['native']==v for j,v in zip((0,1,3),r['targets'])]
+                       for r in clean])
+        count = int(ok.all(1).sum())
+        go = count*2 >= n
+        audit.append(f"|{task}|"+'|'.join(f"{i}/{n}" for i in ok.sum(0))+f"|{count}/{n}|{go}|")
+        print(audit[-1],flush=True)
+        if go:
+            passed.append(task)
+    (out/'baseline.md').write_text('\n'.join(audit)+'\n',encoding='utf-8')
+    (out/'baseline.json').write_text(json.dumps(baselines,allow_nan=False),encoding='utf-8')
+    if not passed:
+        print('Skipped patching. Inspect',out/'baseline.md')
+        return
+    for task in passed:
         for j in range(0,n,batch):
             rows.extend(batch_run(q,items[j:j+batch],task,layers))
             print(task,min(j+batch,n),'/',n,flush=True)
@@ -212,7 +244,7 @@ def run(q,out,n=40,batch=4,layers=None):
         (out/'transplant.md').write_text(summary(rows,layers),encoding='utf-8')
     snippets = ['# Greedy subtotal continuations', '']
     for i in (14,21):
-        if i not in layers:
+        if i not in layers or 'subtotal' not in passed:
             continue
         for item in items[:2]:
             snippets.append(f'## Block {i}, original / donor / hybrid totals {targets(item,"total")}')
@@ -228,6 +260,6 @@ if __name__ == '__main__':
     p.add_argument('--n',type=int,default=40)
     p.add_argument('--batch',type=int,default=4,help='pairs per batch, four prompts per pair')
     p.add_argument('--layers',nargs='+',type=int)
-    p.add_argument('--out',type=Path,default=Path('runs'))
+    p.add_argument('--out',type=Path,default=Path('runs/transplant_v2'))
     args = p.parse_args()
     run(Qwen(),args.out,args.n,args.batch,args.layers)
