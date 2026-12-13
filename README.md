@@ -4,6 +4,10 @@ Can a small controller learn when an internal intervention helps a frozen model 
 
 This is a new experiment following [PulsatingConceptHead](https://github.com/anttiluode/PulsatingConceptHead/tree/734ff10a9bf1cab304838f7c8aa07dba749fc464). The Qwen loader and crossed prompt harvest come from that MIT-licensed revision. See the [first Qwen run and follow-up protocol](FOLLOWUP.md).
 
+## New experiments · scale and subtotal transfer
+
+[Run the normalization audit and transplant sweep](PROBES.md). The first reuses the saved harvest on CPU. The second patches Qwen one block at a time to see whether a donor subtotal can be combined with a different final operand. The original Arrow results remain available.
+
 ## Start with the existing harvest
 
 In PowerShell, use the Python environment that already ran the original Qwen experiment.

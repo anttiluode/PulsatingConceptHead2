@@ -24,7 +24,7 @@ def parts(c):
     return (c+c.T)/2, (c-c.T)/2
 
 
-def features(train, test, seed):
+def whiten(train, test):
     # Within-passage PCA dual fit using training passages only.
     x = np.concatenate([residual(a) for a in train])
     if len(x) < x.shape[1]:
@@ -37,7 +37,11 @@ def features(train, test, seed):
         w = vec[:,keep] * np.sqrt(len(x)/vals[keep])
     if len(keep) < 3:
         raise ValueError('Insufficient rank')
-    z = [residual(a) @ w for a in train+test]
+    return [residual(a) @ w for a in train+test]
+
+
+def features(train, test, seed):
+    z = whiten(train, test)
     c = [lag(a) for a in z]
     slow = np.linalg.eigh(parts(np.mean(c[:len(train)],axis=0))[0])[1][:,-3:]
     rng = np.random.default_rng(seed)
