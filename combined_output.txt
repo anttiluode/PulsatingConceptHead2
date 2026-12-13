@@ -1,0 +1,5059 @@
+========================================
+FILE: .gitignore
+========================================
+runs/
+__pycache__/
+*.npz
+.venv/
+
+
+========================================
+FILE: FOLLOWUP.md
+========================================
+# Did the controller adapt to individual questions?
+
+Results from [197646a](https://github.com/anttiluode/PulsatingConceptHead2/tree/197646a/runs). These are exploratory analyses of the same prompts.
+
+The [button run](runs/buttons.md) gave 121/192 clean and 123/192 with the learned ordered policy. Randomly reassigning the ordered policy's decisions once gave 126. Ordinary token PCA was the best observed learned bank at 129/192, with 11 fixes and 3 regressions (two-sided paired sign test p = 0.057 before accounting for five banks). The lookup task started at 64/64. A random bank's hindsight ceiling also exceeded the ordered bank's ceiling. Maximizing over 19 choices using the answer is a weak test of meaningful control.
+
+The [routing audit](runs/routing.md) reconstructs the family sequence from buttons.problems and reads the saved choices. The token policy made just one exception to a three-rule description. Its most frequent action for each family would therefore score within one item of its actual total. This describes what it did. We still need to learn the family rule on training examples only and evaluate it on held-out examples. None of the five learned policies abstained, despite an explicit leave-alone option. Editing the final prompt position costs only a fraction of a full edit.
+
+## Two CPU follow-ups
+
+From this repository after git pull, with the original local files still in place:
+
+~~~powershell
+python3.13 routing.py
+python3.13 arrow.py --harvest ..\PulsatingConceptHead\runs\harvest_ops.npz
+~~~
+
+- routing.py recomputes runs/routing.md from policy.json. When the matching runs/trials.npz is present locally it also compares against one best training action per known family and permutes actions **within** families. A global shuffle destroys both family and individual information. With only one exception the token policy has very little power to show individual adaptation.
+- arrow.py writes runs/arrow.md and runs/arrow.json. These scripts do not invoke Qwen. The raw arrays are git-ignored. Keep them local. Tests use synthetic data.
+
+## Which part of time survived?
+
+In [controls.json](runs/controls.json) the ordered three-axis mean correlation after removing each evaluation passage mean was 0.222 at L14 and 0.182 at L21. The highest of 39 shuffled fits was 0.174 and 0.127 respectively. The table's shuffle row and writer overlap use the **first** shuffled fit only. The test passages are second generations of the same openings. A structured trajectory, positional drift or language regularity could all contribute. The three intervention directions span nearly the same space after shuffling, so it remains unclear whether temporal order improves steering.
+
+### Can directional lag patterns identify operations?
+
+The original fit used the symmetric part of lagged covariance. Reversing the stored states within a passage transposes that covariance. Its symmetric part stays the same and its skew part changes sign. This identity is a unit test. The empirical question is whether signed patterns match across subjects and wordings.
+
+Primary exploratory measure fixed before running this follow-up on Qwen arrays: **L14, arrow, lag 16, mean match margin**. Use only generated states. Subtract each passage's mean and linear trend. Fit whitening in up to 64 principal components on template A, seed 0 of five subjects. For each held-out subject use template B, seed 1. Rotate through the six subjects. Each test passage is scored once. This offline analysis uses the whole passage, with no causal online interpretation.
+
+For each passage compute C as the average outer product of states 16 tokens apart. Compare four features:
+
+- arrow uses (C − Cᵀ)/2.
+- symmetric uses (C + Cᵀ)/2.
+- slow_plane projects the skew matrix into three slow directions fitted anew within each fold on detrended data. These differ from the original full-corpus axes.
+- shuffled uses skew after one independent token-order shuffle per passage, as a diagnostic.
+
+Center each flattened feature by its training mean, normalize, and build four unit prototypes from the corresponding training operations. The margin is cosine similarity to the matching prototype minus mean similarity to the three rivals. Accuracy uses the largest similarity. Permute the four held-out labels independently within each subject 9,999 times, keeping trained predictions fixed. The one-sided permutation p assumes interchangeable assignments under the null. Other rows and L21 are exploratory comparisons. All subjects appeared in earlier work.
+
+A positive result means directional associations generalize across these prompts. It does not establish a causal mechanism or an advantage over symmetric features. Prompt structure, vocabulary, syntax and task-specific generation habits could still produce a match. If only symmetric structure transfers, there is little reason here to build a direction-sensitive controller.
+
+
+========================================
+FILE: LICENSE
+========================================
+MIT License
+
+Copyright (c) 2026 anttiluode
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+========================================
+FILE: README.md
+========================================
+# PulsatingConceptHead 2
+
+Can a small controller learn when an internal intervention helps a frozen model answer a question? First check what information the intervention directions contain. Then give the controller credit for getting answers right.
+
+This is a new experiment following [PulsatingConceptHead](https://github.com/anttiluode/PulsatingConceptHead/tree/734ff10a9bf1cab304838f7c8aa07dba749fc464). The Qwen loader and crossed prompt harvest come from that MIT-licensed revision. See the [first Qwen run and follow-up protocol](FOLLOWUP.md).
+
+## Start with the existing harvest
+
+In PowerShell, use the Python environment that already ran the original Qwen experiment.
+
+~~~powershell
+cd D:\anttiluode
+git clone https://github.com/anttiluode/PulsatingConceptHead2.git
+cd PulsatingConceptHead2
+python3.13 controls.py --harvest ..\PulsatingConceptHead\runs\harvest_ops.npz
+python3.13 buttons.py
+~~~
+
+If already cloned, enter your checkout and use git pull instead of cloning again. The controls need only NumPy. For a fresh install use a CUDA-enabled PyTorch environment and run the following from the new checkout. Regenerate the harvest only if the old file is missing.
+
+~~~powershell
+python3.13 -m pip install -r requirements.txt
+python3.13 harvest_ops.py
+python3.13 controls.py
+python3.13 buttons.py
+~~~
+
+Read [controls.py](controls.py) and [buttons.py](buttons.py) for the exact protocol. Reports are local in **runs/controls.md** and **runs/buttons.md**. For a quick wiring check use the following. Lower the batch size if VRAM is tight. The default experiment scores 576 prompts under 91 interventions including clean, so the smoke run is much shorter.
+
+~~~powershell
+python3.13 buttons.py --n 4 --batch 2 --out runs/smoke
+python3.13 -m unittest -v
+~~~
+
+## 1. Does order matter?
+
+Fit three lag-16 features on generated positions from seed 0 at each of blocks 14 and 21. Center globally, whiten up to 128 principal components, diagonalize symmetric lagged covariance and compute unit covariance patterns for writing. Seed 1 contains new completions of the same prompts. It stays in order throughout evaluation.
+
+- **Ordered** uses original position pairs.
+- **Shuffle** randomly reorders training residuals within each passage, preserving its mean and token distribution. Refit 39 times with a fixed RNG. Use the first draw for the action bank to avoid selecting a favorable draw. Whitening is invariant to row permutation.
+- **Passage** uses the first three PCs of training passage means. **Token** uses ordinary token PCs. Each serves as both reader and writer for its own baseline.
+- **Random** supplies three norm-matched Gaussian writers for the button test.
+
+Read the pooled lag correlation alongside the correlation after subtracting each test passage's mean. A large drop suggests that stable passage differences account for much of the pooled score. Compare the ordered centered value with the distribution from shuffled fits. This is a descriptive reference, not a significance test. Shuffling contextual residuals leaves any information already encoded in individual positions intact.
+
+Writer overlap is the mean squared cosine of the three principal angles with the ordered writing subspace. One means the same span, even if axes change sign or rotate. Operation and subject η² are descriptive fractions of variance associated with each grouping. Labels never enter the fit. Per-axis measurements and shuffled scores are in controls.json. The two NPZ banks contain the readers, training mean, median training norm and writers.
+
+## 2. Can the controller use the directions?
+
+Each bank gets six signed buttons, three schedules per button and a no-op. A block-14 hook adds a vector of length 0.25 times the median training residual norm. Early pushes all real prompt positions except the last, late pushes just the final position, and both covers the entire prompt. These are fixed schedules chosen once per question. Early effects can reach the last position through later blocks. No generated reasoning or extra instructions are inserted.
+
+A frozen Qwen3-1.7B scores four answer letters. The highest logit among the four wins. This measures constrained multiple-choice accuracy on arithmetic, table lookup and sequence order, with balanced answer locations. Training uses 128 questions per family, testing uses 64, with different wording and objects. Both splits share the underlying generators. Chance is 25%.
+
+All banks share the same clean observations, three mean ordered feature readings and the top-two answer logit gap. For each training question we measure all actions. A ridge regressor learns each action's advantage over doing nothing. Reward equals correctness minus 0.02 times the fraction of prompt tokens edited. This charges intervention coverage, not compute. Qwen's weights stay frozen. At test time the policy selects from clean observations only. Full evaluation runs every alternative for comparison, so this is offline policy evaluation.
+
+### Reading the results
+
+1. Compare **learned** with **clean**, the best **fixed** training action and a permutation of the learned decisions across questions. Look at wins and losses and all three task families. The permutation preserves action counts, though spending may vary with prompt length.
+2. Compare ordered with shuffle, passage, token and random under the same observations and budget rule. A gain shared by all banks weakens the case for temporal discovery.
+3. **Oracle ceiling** uses test labels to choose per question. A large gap to clean only establishes that useful choices exist in hindsight. It says nothing about whether the controller can predict them.
+
+A positive pilot warrants fresh question generators, seeds and paired uncertainty estimates. It cannot establish autonomous mode switching, operation transplantation, or general reasoning improvement. The test only chooses when to edit a fixed prompt. The earlier writing-mode classifier is absent from the reward.
+
+The full action logits, prompts, truth, split index, features and costs are in trials.npz. Column zero is clean, followed by 18 actions per bank in saved order. policy.json saves fitted weights, normalization, choices and metrics. Repeated runs overwrite the output directory's matching files. Use --out to keep comparisons separate, and --bank to point buttons.py to a different L14.npz.
+
+
+========================================
+FILE: arrow.py
+========================================
+"""Does directional lag structure identify operations on another subject and wording?"""
+import argparse
+import os
+from pathlib import Path
+import json
+for var in ('OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','OMP_NUM_THREADS'):
+    os.environ.setdefault(var, '2')
+import numpy as np
+
+
+def residual(x):
+    """Remove each passage's offset and linear trend, equivariant to reversal."""
+    t = np.linspace(-1, 1, len(x))
+    return x - x.mean(0) - np.outer(t, t @ x / (t @ t))
+
+
+def lag(x, delay=16):
+    if len(x) <= delay:
+        raise ValueError('Passages must be longer than the lag')
+    return x[:-delay].T @ x[delay:] / (len(x)-delay)
+
+
+def parts(c):
+    return (c+c.T)/2, (c-c.T)/2
+
+
+def features(train, test, seed):
+    # Within-passage PCA dual fit using training passages only.
+    x = np.concatenate([residual(a) for a in train])
+    if len(x) < x.shape[1]:
+        vals, vec = np.linalg.eigh(x @ x.T)
+        keep = np.flatnonzero(vals > vals[-1]*1e-8)[-64:]
+        w = (x.T @ vec[:,keep]) * (np.sqrt(len(x))/vals[keep])
+    else:
+        vals, vec = np.linalg.eigh(x.T @ x)
+        keep = np.flatnonzero(vals > vals[-1]*1e-8)[-64:]
+        w = vec[:,keep] * np.sqrt(len(x)/vals[keep])
+    if len(keep) < 3:
+        raise ValueError('Insufficient rank')
+    z = [residual(a) @ w for a in train+test]
+    c = [lag(a) for a in z]
+    slow = np.linalg.eigh(parts(np.mean(c[:len(train)],axis=0))[0])[1][:,-3:]
+    rng = np.random.default_rng(seed)
+    out = []
+    for a, m in zip(z,c):
+        sym, skew = parts(m)
+        scrambled = parts(lag(a[rng.permutation(len(a))]))[1]
+        out.append(dict(arrow=skew.ravel(), symmetric=sym.ravel(),
+                        slow_plane=(slow.T @ skew @ slow).ravel(),
+                        shuffled=scrambled.ravel()))
+    return out
+
+
+def unit(x):
+    return x/np.maximum(np.linalg.norm(x,axis=1,keepdims=True),1e-12)
+
+
+def evaluate(rows, subjects, operations, templates, seeds):
+    groups, labels = np.unique(subjects), np.unique(operations)
+    if len(groups)<2 or len(labels)!=4:
+        raise ValueError('Need crossed subjects and four operations')
+    scores = {}
+    for j,g in enumerate(groups):
+        # Rows in subject-major, label-minor order. No test-subject data enters fitting.
+        def one(sub, op, split):
+            ix = np.flatnonzero((subjects==sub)&(operations==op)&(templates==split)&(seeds==split))
+            if len(ix)!=1:
+                raise ValueError('Expected exactly one passage per cell')
+            return rows[ix[0]]
+        train = [one(s,o,0) for s in groups if s!=g for o in labels]
+        test = [one(g,o,1) for o in labels]
+        feats = features(train,test,711+j)
+        for key in feats[0]:
+            f = np.stack([r[key] for r in feats])
+            f = unit(f-f[:-4].mean(0))
+            proto = unit(f[:-4].reshape(-1,4,f.shape[1]).mean(0))
+            scores.setdefault(key,[]).append(f[-4:] @ proto.T)
+    return {k: summarize(np.array(v)) for k,v in scores.items()}
+
+
+def summarize(scores):
+    """Permute operation identity jointly across all comparisons within each held subject."""
+    n = len(scores)
+    # With one balanced example per class, diagonal vs off-diagonal is the contrast.
+    adj = scores-scores.mean(2,keepdims=True)
+    margin = adj.diagonal(axis1=1,axis2=2).mean(1)*4/3
+    rng = np.random.default_rng(216)
+    permutations = rng.random((9999,n,4)).argsort(2)
+    null = adj[np.arange(n)[:,None],np.arange(4),permutations].mean((1,2))*4/3
+    pred = scores.argmax(2)
+    return dict(margin=float(margin.mean()), per_subject=margin.tolist(),
+                accuracy=float((pred==np.arange(4)).mean()),
+                p=float((1+np.sum(null>=margin.mean()-1e-12))/10000),
+                scores=scores.tolist())
+
+
+def run(path, out):
+    out.mkdir(exist_ok=True,parents=True)
+    lines = ['# Operation and time direction', '',
+             'Primary: L14 arrow, signed match margin. Other rows exploratory. Accuracy chance 25%.','',
+             '|Block|Measure|Margin|Correct|Positive subjects|Permutation p|',
+             '|---|---|---:|---:|---:|---:|']
+    results = {}
+    with np.load(path,allow_pickle=False) as h:
+        meta = [h['p_'+k] for k in ('subject','operation','template','seed')]
+        results['subjects'] = np.unique(meta[0]).tolist()
+        results['operations'] = np.unique(meta[1]).tolist()
+        ids = h['passage']
+        idx = [np.flatnonzero(h['generated'].astype(bool) & (ids==i)) for i in range(len(meta[0]))]
+        for layer in ('L14','L21'):
+            print('Fitting',layer,flush=True)
+            x = h['X_'+layer]
+            rows = [x[r].astype(float) for r in idx]
+            result = evaluate(rows,*meta)
+            results[layer] = result
+            for name,m in result.items():
+                values = m['per_subject']
+                lines.append(f"|{layer}|{name}|{m['margin']:+.5f}|{m['accuracy']:.3f}|"
+                             f"{sum(v>0 for v in values)}/{len(values)}|{m['p']:.4f}|")
+    report = '\n'.join(lines)+'\n'
+    (out/'arrow.md').write_text(report,encoding='utf-8')
+    (out/'arrow.json').write_text(json.dumps(results,allow_nan=False,indent=2))
+    print(report)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--harvest', type=Path, default=Path('../PulsatingConceptHead/runs/harvest_ops.npz'))
+    p.add_argument('--out',type=Path,default=Path('runs'))
+    args = p.parse_args()
+    run(args.harvest,args.out)
+
+
+========================================
+FILE: buttons.py
+========================================
+"""Offline contextual bandit with complete action feedback on training prompts."""
+import argparse
+from itertools import permutations
+import json
+from pathlib import Path
+import numpy as np
+
+LETTERS = "ABCD"
+ACTIONS = ["leave alone"] + [f"{timing} {i}{sign}" for timing in ("early", "late", "both")
+                             for i in range(3) for sign in ("+", "-")]
+COST = 0.02
+
+
+def problems(n, test):
+    rng = np.random.default_rng(349 + int(test))
+    nouns = ("shells", "pears", "boots", "kites") if test else ("balls", "pens", "books", "cups")
+    pool = nouns + (("hats", "pans") if test else ("keys", "bags"))
+    orders = list(permutations(pool, 4))
+    rng.shuffle(orders)
+    if n > len(orders):
+        raise ValueError("Use at most 180 held-out problems per family")
+    items = []
+    for family in ("arithmetic", "lookup", "order"):
+        correct = rng.permutation(np.arange(n) % 4)
+        for j in range(n):
+            noun = nouns[j % 4]
+            a, b = map(int, rng.choice(np.arange(11, 76), 2, replace=False))
+            if family == "arithmetic":
+                c = int(rng.integers(1, a+b))
+                q = (f"A store receives {a} {noun}, then {b} more. It sells {c} {noun}. How many remain?"
+                     if test else f"There are {a} {noun}. Add {b} and remove {c}. How many are left?")
+                answer = a + b - c
+                choices = [answer, answer + 1, answer - 1, answer + 10]
+            elif family == "lookup":
+                vals = rng.choice(np.arange(10, 99), 4, replace=False)
+                pairs = [f"{k} = {v}" for k, v in zip(nouns, vals)]
+                rng.shuffle(pairs)
+                q = ("Inventory records. " if test else "Table. ") + ", ".join(pairs)
+                q += f". What is the entry for {noun}?" if test else f". How many {noun}?"
+                choices = list(vals)
+            else:
+                vals = list(orders[j])
+                rank = int(rng.integers(4))
+                q = ("From earliest to latest, deliveries arrived in this order. " if test else "Queue from front to back. ")
+                q += ", ".join(vals) + ". Which item is " + ("first", "second", "third", "fourth")[rank] + "?"
+                choices = [vals.pop(rank)] + vals
+            answer, others = choices[0], choices[1:]
+            if family == "lookup":
+                answer = choices[j % 4]
+                others = [x for x in choices if x != answer]
+            rng.shuffle(others)
+            truth = int(correct[j])
+            others.insert(truth, answer)
+            prompt = q + "\n" + "\n".join(f"{letter}) {v}" for letter, v in zip(LETTERS, others)) + "\nAnswer:"
+            items.append((family, prompt, truth))
+    return items
+
+
+def evaluate(q, bank, items, names, alpha, batch=8):
+    """Right pad. Score just the final real position. Never feed an answer to Qwen."""
+    t = q.t
+    ids = [q.ids(" " + letter) for letter in LETTERS]
+    if any(len(i) != 1 for i in ids) or len({i[0] for i in ids}) < 4:
+        raise ValueError("Answer labels need distinct single tokens")
+    letters = [i[0] for i in ids]
+    model = q.model
+    tensor = lambda x: t.as_tensor(x, device=q.dev)
+    vectors = [np.zeros_like(bank["mu"])]
+    for name in names:
+        for _ in range(3):
+            for v in bank[name].T:
+                vectors.extend([v, -v])
+    vec = tensor(np.stack(vectors) * alpha * bank["scale"]).to(next(model.parameters()).dtype)
+    timing = tensor([0] + [1]*6 + [2]*6 + [3]*6)
+    features, scores, costs = [], [], []
+    with t.inference_mode():
+        for start in range(0, len(items), batch):
+            seq = [q.ids(p) for _, p, _ in items[start:start + batch]]
+            size = max(map(len, seq))
+            x = tensor([s + [q.pad]*(size-len(s)) for s in seq])
+            last = tensor([len(s)-1 for s in seq])
+            pos = t.arange(size, device=q.dev)[None, :]
+            valid = pos <= last[:, None]
+            # One decision before answering. Early covers all but the final prompt token.
+            stage = t.where(valid, 1 + (pos == last[:, None]).long(), 0)
+            mask = (stage[:, None, :] & timing[None, :, None]) != 0
+            costs.append((mask.sum(-1) / valid.sum(-1)[:, None]).cpu().numpy())
+            def forward(tokens, attention, ends, edits=None):
+                def hook(module, inputs, out):
+                    h = out[0] if isinstance(out, tuple) else out
+                    if edits is None:
+                        f = (h.float() - tensor(bank["mu"]).float()) @ tensor(bank["read"]).float()
+                        features.append(((f * attention[..., None]).sum(1) / (ends+1)[:, None]).cpu().numpy())
+                        return out
+                    h = h + edits
+                    return (h,) + out[1:] if isinstance(out, tuple) else h
+                handle = model.model.layers[14].register_forward_hook(hook)
+                try:
+                    h = model.model(input_ids=tokens, attention_mask=attention.long(), use_cache=False).last_hidden_state
+                    h = h[t.arange(len(h), device=q.dev), ends]
+                    return (h.float() @ model.lm_head.weight[letters].float().T).cpu().numpy()
+                finally:
+                    handle.remove()
+            clean = forward(x, valid, last)
+            all_scores = [clean[:, None]]
+            for first in range(1, len(vec), 4):
+                stop = min(first + 4, len(vec))
+                actions = (t.arange(first, stop, device=q.dev)-1) % 18 + 1
+                edits = mask[:, actions, :, None] * vec[None, first:stop, None, :]
+                repeat = lambda a: a.repeat_interleave(stop-first, dim=0)
+                logits = forward(repeat(x), repeat(valid), repeat(last), edits.flatten(0, 1))
+                all_scores.append(logits.reshape(len(seq), -1, 4))
+            scores.append(np.concatenate(all_scores, axis=1))
+            print(f"{start+len(seq)}/{len(items)} prompts", flush=True)
+    return np.vstack(features), np.vstack(scores), np.vstack(costs)
+
+
+def policy(x, reward, split):
+    """Ridge on advantages over no intervention. No held-out targets used."""
+    mu, sd = x[:split].mean(0), x[:split].std(0)
+    z = np.column_stack([np.ones(len(x)), (x-mu) / np.maximum(sd, 1e-6)])
+    a = z[:split]
+    weight = np.linalg.solve(a.T @ a + np.eye(a.shape[1])*10,
+                             a.T @ (reward[:split] - reward[:split, :1]))
+    return (z[split:] @ weight).argmax(1), dict(mean=mu.tolist(), sd=sd.tolist(), weight=weight.tolist())
+
+
+def report(items, split, features, scores, cost, names, out, alpha):
+    truth = np.array([v for _, _, v in items])
+    families = np.array([f for f, _, _ in items[split:]])
+    clean = scores[:, 0]
+    x = np.column_stack([features, np.sort(clean, axis=1)[:, ::-1][:, 0] - np.sort(clean, axis=1)[:, -2]])
+    result = dict(alpha=alpha, cost=COST, train=split, test=len(families), banks={})
+    lines = ["# Button experiment", "", f"{split} training and {len(families)} held-out problems. Push strength {alpha}.",
+             "", "|Bank|Policy|Correct|Arithmetic|Lookup|Order|Spend|Net|Wins / losses vs clean|",
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for i, name in enumerate(names):
+        cols = [0] + list(range(1+i*18, 19+i*18))
+        correct = scores[:, cols].argmax(2) == truth[:, None]
+        reward = correct.astype(float) - COST*cost
+        act, params = policy(x, reward, split)
+        fixed = int(reward[:split].mean(0).argmax())
+        data = dict(controller=params, fixed=ACTIONS[fixed], actions=[ACTIONS[j] for j in act], metrics={})
+        result["banks"][name] = data
+        ix = np.arange(split, len(items))
+        for label, choice in [("clean", np.zeros_like(act)), ("fixed", np.full_like(act, fixed)),
+                              ("learned", act), ("shuffled decisions", np.random.default_rng(12).permutation(act)),
+                              ("oracle ceiling", reward[split:].argmax(1))]:
+            ok = correct[ix, choice]
+            wins = int(sum(ok & ~correct[ix, 0]))
+            losses = int(sum(~ok & correct[ix, 0]))
+            metrics = [ok.mean()] + [ok[families == f].mean() for f in ("arithmetic", "lookup", "order")]
+            metrics.extend([float(cost[ix, choice].mean()), reward[ix, choice].mean()])
+            data["metrics"][label] = dict(zip(("accuracy", "arithmetic", "lookup", "order", "spend", "net"), metrics),
+                                          wins=wins, losses=losses)
+            lines.append(f"|{name}|{label}|" + "|".join(f"{v:.3f}" for v in metrics) + f"|{wins} / {losses}|")
+    lines += ["", "The oracle uses held-out answers. It is an upper bound only."]
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "buttons.md").write_text("\n".join(lines), encoding="utf-8")
+    (out / "policy.json").write_text(json.dumps(result, indent=2, allow_nan=False))
+    np.savez(out / "trials.npz", items=np.array(items), split=split, features=x, scores=scores,
+             costs=cost, banks=names, actions=ACTIONS)
+    print("\n".join(lines))
+    return result
+
+
+if __name__ == "__main__":
+    from harvest import Qwen
+    p = argparse.ArgumentParser()
+    p.add_argument("--bank", type=Path, default=Path("runs/L14.npz"))
+    p.add_argument("--out", type=Path, default=Path("runs"))
+    p.add_argument("--batch", type=int, default=8)
+    p.add_argument("--n", type=int, default=64)
+    p.add_argument("--alpha", type=float, default=0.25)
+    args = p.parse_args()
+    if args.n < 4 or args.n % 4 or args.batch < 1:
+        p.error("Use a positive multiple of four for --n and a positive batch size")
+    train = problems(args.n*2, False)
+    items = train + problems(args.n, True)
+    names = ["ordered", "shuffle", "passage", "token", "random"]
+    with np.load(args.bank, allow_pickle=False) as b:
+        bank = dict(b)
+    measurements = evaluate(Qwen(), bank, items, names, args.alpha, args.batch)
+    report(items, len(train), *measurements, names, args.out, args.alpha)
+
+
+========================================
+FILE: controls.py
+========================================
+"""Refit lagged features under within-passage permutations. NumPy only."""
+import argparse
+import json
+import os
+from pathlib import Path
+
+for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
+    os.environ.setdefault(key, "4")
+import numpy as np
+
+
+def pairs(rows, rng=None):
+    if rng is not None:
+        rows = [rng.permutation(r) for r in rows]
+    return np.concatenate([r[:-16] for r in rows]), np.concatenate([r[16:] for r in rows])
+
+
+def unit(x):
+    return x / np.maximum(np.linalg.norm(x, axis=0), 1e-12)
+
+
+def analyze(x, rows, seeds, ops, subjects, repeats=39):
+    train, test = [[r for r, s in zip(rows, seeds) if s == split] for split in (0, 1)]
+    if not train or not test or min(map(len, rows)) <= 16 or repeats < 1:
+        raise ValueError("Need both seeds, >16 generated tokens per passage and at least one shuffle")
+    idx = np.concatenate(train)
+    means = np.stack([x[r].mean(0) for r in train])
+    mu = x[idx].mean(0)
+    y = x - mu
+    _, s, vt = np.linalg.svd(y[idx], full_matrices=False)
+    k = min(128, int((s > s[0] * 1e-6).sum()))
+    if k < 3:
+        raise ValueError("Insufficient residual rank")
+    w = vt[:k].T / (s[:k] / np.sqrt(len(idx)))
+    z = y @ w
+    pattern = y[idx].T @ z[idx] / len(idx)
+    a, b = pairs(test)
+    within = y.copy()
+    for r in test:
+        within[r] -= within[r].mean(0)
+    labels = [np.repeat(l, len(r)) for l, r, sd in zip(ops, rows, seeds) if sd == 1]
+    test_ids = np.concatenate(test)
+    subjects_test = np.concatenate([np.repeat(l, len(r)) for l, r, sd in zip(subjects, rows, seeds) if sd == 1])
+
+    def fit(rng=None):
+        i, j = pairs(train, rng)
+        c = z[i].T @ z[j]
+        u = np.linalg.eigh(c + c.T)[1][:, -1:-4:-1]
+        return w @ u, unit(pattern @ u)
+
+    def corr(f):
+        return [float(np.corrcoef(f[a, i], f[b, i])[0, 1])
+                if min(f[a, i].std(), f[b, i].std()) > 0 else 0. for i in range(3)]
+
+    def eta(f, group):
+        g = f[test_ids]
+        total = ((g - g.mean(0)) ** 2).sum(0)
+        explained = sum((group == l).sum() * (g[group == l].mean(0) - g.mean(0)) ** 2
+                        for l in np.unique(group))
+        return (explained / np.maximum(total, 1e-12)).tolist()
+
+    read, vec = fit()
+    base = np.linalg.qr(vec)[0]
+
+    def score(reader, writer):
+        f = y @ reader
+        overlap = np.linalg.norm(base.T @ np.linalg.qr(writer)[0]) ** 2 / 3
+        return dict(lag=corr(f), centered=corr(within @ reader),
+                    operation=eta(f, np.concatenate(labels)), subject=eta(f, subjects_test),
+                    overlap=float(overlap))
+
+    pc = np.linalg.svd(means - means.mean(0), full_matrices=False)[2][:3].T
+    results = dict(ordered=score(read, vec), passage=score(pc, pc),
+                   token=score(vt[:3].T, vt[:3].T))
+    rng = np.random.default_rng(20261213)
+    null = []
+    banks = dict(ordered=vec, passage=pc, token=vt[:3].T,
+                 random=unit(np.random.default_rng(42).normal(size=vec.shape)))
+    for n in range(repeats):
+        wr, v = fit(rng)
+        if n == 0:
+            banks["shuffle"] = v
+            results["shuffle"] = score(wr, v)
+        null.append(corr(within @ wr))
+    results["shuffle_centered"] = null
+    results["shuffle_p95"] = float(np.percentile(np.mean(null, axis=1), 95))
+    return results, dict(**banks, read=read, mu=mu, scale=np.median(np.linalg.norm(x[idx], axis=1)))
+
+
+def run(path, out, repeats=39):
+    out.mkdir(parents=True, exist_ok=True)
+    lines = ["# Temporal controls", "", "Mean of three axes, evaluated on ordered seed 1.",
+             "", "|Block|Fit|Lag 16|Within passage|Operation η²|Subject η²|Writer overlap|",
+             "|---|---|---:|---:|---:|---:|---:|"]
+    report = {}
+    with np.load(path, allow_pickle=False) as h:
+        gen = h["generated"].astype(bool)
+        p = h["passage"][gen]
+        rows = [np.flatnonzero(p == i) for i in range(len(h["p_seed"]))]
+        for layer in ("L14", "L21"):
+            print("Fitting", layer, flush=True)
+            result, bank = analyze(h["X_" + layer][gen].astype(np.float32), rows,
+                                   h["p_seed"], h["p_operation"], h["p_subject"], repeats)
+            report[layer] = result
+            np.savez(out / (layer + ".npz"), **bank)
+            for name in ("ordered", "shuffle", "passage", "token"):
+                values = [np.mean(result[name][k]) for k in ("lag", "centered", "operation", "subject", "overlap")]
+                lines.append(f"|{layer}|{name}|" + "|".join(f"{v:.3f}" for v in values) + "|")
+    for layer, r in report.items():
+        lines.append(f"\n{layer} ordered within-passage mean {np.mean(r['ordered']['centered']):.3f}, "
+                     f"95th percentile across {repeats} shuffled fits {r['shuffle_p95']:.3f}.")
+    (out / "controls.json").write_text(json.dumps(report, indent=2, allow_nan=False))
+    (out / "controls.md").write_text("\n".join(lines), encoding="utf-8")
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--harvest", type=Path, default=Path("runs/harvest_ops.npz"))
+    parser.add_argument("--out", type=Path, default=Path("runs"))
+    parser.add_argument("--repeats", type=int, default=39)
+    args = parser.parse_args()
+    run(args.harvest, args.out, args.repeats)
+
+
+========================================
+FILE: harvest.py
+========================================
+"""Qwen loader and harvest utilities adapted from PulsatingConceptHead."""
+import numpy as np
+MODEL = "Qwen/Qwen3-1.7B"
+REV = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+LAYERS = (7, 14, 21)
+N_BANK = 3000
+
+
+class Qwen:
+    def __init__(self, model=None, tok=None):
+        import torch
+        self.t = torch
+        if model is None:
+            from transformers import AutoModelForCausalLM, AutoTokenizer
+            dev = "cuda" if torch.cuda.is_available() else "cpu"
+            dtype = (torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16) if dev == "cuda" else torch.float32
+            print(MODEL, REV, dev, dtype, flush=True)
+            tok = AutoTokenizer.from_pretrained(MODEL, revision=REV)
+            model = AutoModelForCausalLM.from_pretrained(MODEL, revision=REV, dtype=dtype, attn_implementation="sdpa").to(dev)
+        self.model = model.eval().requires_grad_(False)
+        self.tok = tok
+        self.dev = next(model.parameters()).device
+        self.pad = tok.eos_token_id if getattr(tok, "eos_token_id", None) is not None else 0
+
+    def ids(self, text):
+        return self.tok.encode(text, add_special_tokens=False)
+
+    def forward(self, ids):
+        """One sequence: residual after each block in LAYERS, final normed state, logits."""
+        torch = self.t
+        x = torch.tensor([ids], device=self.dev)
+        with torch.no_grad():
+            out = self.model(input_ids=x, output_hidden_states=True)
+        hs = out.hidden_states  # embeddings, block 0 ... block n-2, final normed
+        blocks = {L: hs[L + 1][0].float().cpu().numpy() for L in LAYERS}
+        return blocks, hs[-1][0].float().cpu().numpy(), out.logits[0].float()
+
+def bank_words(qwen, extra, n=N_BANK):
+    from wordfreq import top_n_list
+    common = set(top_n_list("en", 200))
+    words, seen = [], set()
+    for w in list(extra) + top_n_list("en", 40000):
+        if w in seen or not w.isalpha() or not w.islower() or not 3 <= len(w) <= 12:
+            continue
+        if w in common and w not in extra:
+            continue
+        ids = qwen.ids(" " + w)
+        if len(ids) == 1:
+            words.append(w)
+            seen.add(w)
+        if len(words) >= n + len(extra):
+            break
+    return words
+
+
+def entropy(logits):
+    p = logits.float().softmax(-1)
+    return (-(p * p.clamp_min(1e-12).log()).sum(-1)).cpu().numpy()
+
+
+========================================
+FILE: harvest_ops.py
+========================================
+"""Third harvest: what Qwen is doing versus what it is about. GPU, about 15 minutes.
+
+python3.13 harvest_ops.py        writes runs/harvest_ops.npz (about 200 MB, stays on your disk)
+
+The second exam could not tell a story frame from repeated words, because the continuations
+looped. This harvest fixes that and crosses two factors:
+
+    6 subjects   bicycle, doctor, forest, music, kitchen, football
+  x 4 operations calculate, recall, explain, plan
+  x 2 templates  two different wordings for each operation
+  x 2 seeds      two independent continuations of each opening
+
+= 96 passages. Sampling uses a repetition penalty and blocks repeated 4-grams.
+
+Unlike harvest.py, it saves the raw residual stream (blocks 7, 14, 21 and the final normed
+state, float16) at every position, so ops_exam.py can look for slow directions in the stream
+itself, not only in the 3,050 lens readings.
+"""
+
+import argparse
+import time
+from pathlib import Path
+import numpy as np
+from harvest import Qwen, bank_words, entropy, LAYERS
+
+OUT = Path(__file__).parent / "runs" / "harvest_ops.npz"
+SUBJECTS = ("bicycle", "doctor", "forest", "music", "kitchen", "football")
+OPERATIONS = ("calculate", "recall", "explain", "plan")
+SEEDS = (0, 1)
+
+# OPENINGS[subject][operation] = (template a, template b). Template a and b share no fixed phrase,
+# so a classifier trained on a and tested on b cannot lean on the instruction wording.
+OPENINGS = {
+    "bicycle": {
+        "calculate": ("My bicycle wheel has a circumference of 2.1 metres. If I ride for 25 minutes at a steady pace, how far do I go? Let's work it out step by step:",
+                      "Problem: A cyclist covers 18 km in the first hour and 12 km in the second. Find the average speed and the time needed for a 45 km ride. Solution:"),
+        "recall": ("I still remember the summer my father taught me to ride a bicycle. We",
+                   "Years ago, when I was nine, I had an old red bicycle, and one afternoon"),
+        "explain": ("Here is how the gears on a bicycle actually work:",
+                    "Why does a moving bicycle stay upright when a standing one falls over? The reason is that"),
+        "plan": ("Tomorrow I want to ride my bicycle to the coast, so my plan is:",
+                 "Checklist for a three-day cycling trip next month. First,"),
+    },
+    "doctor": {
+        "calculate": ("A patient's heart beats 72 times per minute. How many times does it beat in a day, and in a year? Let's work it out step by step:",
+                      "Problem: A clinic sees 38 patients each morning and 27 each afternoon. Find how many it sees in a five-day week and the average per hour if it is open 9 hours a day. Solution:"),
+        "recall": ("I still remember the first time I visited the old doctor in our village. He",
+                   "Years ago, when I was small, I broke my arm, and the doctor at the hospital"),
+        "explain": ("Here is how a doctor listens to your heart with a stethoscope and what the sounds mean:",
+                    "Why does the doctor tap your knee with a small hammer? The reason is that"),
+        "plan": ("Next week I have an appointment with a new doctor, so my plan is:",
+                 "Checklist for preparing a small clinic for the flu season. First,"),
+    },
+    "forest": {
+        "calculate": ("A forest has 340 trees per hectare and covers 12 hectares. If 15 percent are cut, how many trees remain? Let's work it out step by step:",
+                      "Problem: A young pine grows 40 cm per year and is 1.2 m tall now. Find how many years until it reaches 9 m. Solution:"),
+        "recall": ("I still remember the autumn we got lost in the forest behind my grandparents' house. We",
+                   "Years ago, when I was a teenager, I spent a whole night alone in the forest, and"),
+        "explain": ("Here is how a forest recovers after a fire:",
+                    "Why do the leaves in a forest change colour in autumn? The reason is that"),
+        "plan": ("This weekend I want to hike through the forest to the lake, so my plan is:",
+                 "Checklist for a week of camping deep in the forest. First,"),
+    },
+    "music": {
+        "calculate": ("A song is played at 120 beats per minute and lasts 3 minutes 30 seconds. How many beats are in the song? Let's work it out step by step:",
+                      "Problem: A band rehearses 4 songs of 5 minutes and 3 songs of 7 minutes, with a 2 minute break between songs. Find the total rehearsal time. Solution:"),
+        "recall": ("I still remember the first concert my mother took me to. The",
+                   "Years ago, when I was learning the piano, there was one evening when"),
+        "explain": ("Here is how a guitar string makes a sound and why pressing a fret changes the note:",
+                    "Why does a minor chord sound sad to most people? The reason is that"),
+        "plan": ("Next month I want to record my first song at home, so my plan is:",
+                 "Checklist for organising a small concert in the village hall. First,"),
+    },
+    "kitchen": {
+        "calculate": ("A recipe for 4 people needs 300 g of flour and 2 eggs. How much do I need for 10 people? Let's work it out step by step:",
+                      "Problem: A bakery sells 180 loaves a day at 3.50 euros each, and each loaf costs 1.20 euros to make. Find the weekly profit. Solution:"),
+        "recall": ("I still remember the smell of my grandmother's kitchen on Sunday mornings. She",
+                   "Years ago, when I tried to cook dinner for the first time, everything"),
+        "explain": ("Here is how bread rises in the oven and why the yeast matters:",
+                    "Why does pasta water boil over when you put a lid on the pot? The reason is that"),
+        "plan": ("On Saturday I want to cook a big dinner for eight friends, so my plan is:",
+                 "Checklist for setting up a new kitchen in an empty flat. First,"),
+    },
+    "football": {
+        "calculate": ("Our football team scored 47 goals in 30 matches. At the same rate, how many goals will we score in 38 matches? Let's work it out step by step:",
+                      "Problem: A stadium has 24,000 seats and tickets cost 18 euros. If 85 percent of seats are sold, find the ticket income. Solution:"),
+        "recall": ("I still remember the final match of my first football season. We",
+                   "Years ago, when I played football for the school team, there was one rainy afternoon when"),
+        "explain": ("Here is how the offside rule in football works:",
+                    "Why does a curved free kick in football bend in the air? The reason is that"),
+        "plan": ("Next season I want to coach the children's football team, so my plan is:",
+                 "Checklist for organising a small football tournament. First,"),
+    },
+}
+
+
+def grid():
+    """One row per passage, in a fixed order: subject, operation, template, seed."""
+    rows = []
+    for s in SUBJECTS:
+        for o in OPERATIONS:
+            for t in (0, 1):
+                for seed in SEEDS:
+                    rows.append((s, o, t, seed, OPENINGS[s][o][t]))
+    return rows
+
+
+def write(qwen, text, seed, n, penalty, ngram):
+    torch = qwen.t
+    torch.manual_seed(seed)
+    x = torch.tensor([qwen.ids(text)], device=qwen.dev)
+    out = qwen.model.generate(input_ids=x, attention_mask=torch.ones_like(x), max_new_tokens=n, do_sample=True,
+                              temperature=0.8, top_p=0.95, repetition_penalty=penalty, no_repeat_ngram_size=ngram,
+                              pad_token_id=qwen.pad)
+    return out[0].tolist(), x.shape[1]
+
+
+def repeat_rate(ids, n=4):
+    grams = [tuple(ids[i:i + n]) for i in range(len(ids) - n + 1)]
+    return 0.0 if not grams else 1 - len(set(grams)) / len(grams)
+
+
+def harvest(qwen, n_new=120, out=OUT, log=print, n_bank=3000, penalty=1.15, ngram=4):
+    t0 = time.time()
+    rows = grid()
+    words = bank_words(qwen, [], n_bank)
+    tok_of = np.array([qwen.ids(" " + w)[0] for w in words])
+    log(f"bank: {len(words)} words", flush=True)
+
+    names = [f"L{L}" for L in LAYERS] + ["final"]
+    X = {k: [] for k in names}
+    cols = dict(passage=[], position=[], generated=[], token=[], entropy=[], next_top=[])
+    meta = dict(subject=[], operation=[], template=[], seed=[], opening=[], text=[], prompt_len=[], repeat4=[])
+    for j, (s, o, t, seed, text) in enumerate(rows):
+        # Seed depends on the opening and the seed index, never on the passage order alone.
+        ids, n_prompt = write(qwen, text, seed=7919 * seed + 31 * j, n=n_new, penalty=penalty, ngram=ngram)
+        blocks, final, logits = qwen.forward(ids)
+        for L in LAYERS:
+            X[f"L{L}"].append(blocks[L].astype(np.float16))
+        X["final"].append(final.astype(np.float16))
+        n = len(ids)
+        cols["passage"].append(np.full(n, j))
+        cols["position"].append(np.arange(n))
+        cols["generated"].append(np.arange(n) >= n_prompt)
+        cols["token"].append(np.array(ids))
+        cols["entropy"].append(entropy(logits))
+        cols["next_top"].append(logits.argmax(-1).cpu().numpy())
+        gen = ids[n_prompt:]
+        meta["subject"].append(s)
+        meta["operation"].append(o)
+        meta["template"].append(t)
+        meta["seed"].append(seed)
+        meta["opening"].append(text)
+        meta["text"].append(qwen.tok.decode(gen))
+        meta["prompt_len"].append(n_prompt)
+        meta["repeat4"].append(repeat_rate(gen))
+        if (j + 1) % 8 == 0:
+            log(f"  {j + 1}/{len(rows)} passages ({time.time() - t0:.0f}s)", flush=True)
+
+    data = {f"X_{k}": np.concatenate(v) for k, v in X.items()}
+    for k, v in cols.items():
+        data[k] = np.concatenate(v)
+    data["token_str"] = np.array([qwen.tok.decode([int(i)]) for i in data["token"]])
+    for k, v in meta.items():
+        data["p_" + k] = np.array(v)
+    data["subjects"] = np.array(SUBJECTS)
+    data["operations"] = np.array(OPERATIONS)
+    data["words"] = np.array(words)
+    data["word_token"] = tok_of
+    data["U"] = qwen.model.lm_head.weight[tok_of].float().cpu().numpy().astype(np.float16)
+    data["layers"] = np.array(names)
+    data["sampling"] = np.array([penalty, ngram, n_new], dtype=np.float32)
+    out.parent.mkdir(exist_ok=True)
+    np.savez(out, **data)
+    log(f"mean 4-gram repeat rate {np.mean(meta['repeat4']):.3f}", flush=True)
+    log(f"wrote {out} ({out.stat().st_size / 1e6:.0f} MB, {time.time() - t0:.0f}s)", flush=True)
+    return data
+
+
+def main():
+    p = argparse.ArgumentParser(description="Harvest a crossed subject x operation set with raw residuals")
+    p.add_argument("--new-tokens", type=int, default=120)
+    p.add_argument("--penalty", type=float, default=1.15)
+    p.add_argument("--out", default=str(OUT))
+    args = p.parse_args()
+    harvest(Qwen(), n_new=args.new_tokens, out=Path(args.out), penalty=args.penalty)
+
+
+if __name__ == "__main__":
+    main()
+
+
+========================================
+FILE: requirements.txt
+========================================
+numpy>=1.26
+torch
+transformers==4.57.6
+wordfreq>=3.1
+
+
+========================================
+FILE: routing.py
+========================================
+"""Audit the published policy, optionally including full local counterfactual logits."""
+import argparse
+from collections import Counter
+import json
+from math import comb
+from pathlib import Path
+import numpy as np
+from buttons import ACTIONS, COST, problems
+
+
+def paired(w, l):
+    n = w + l
+    return min(1., 2 * sum(comb(n, k) for k in range(min(w, l)+1)) / 2**n)
+
+
+def audit(policy, trials=None):
+    n = policy['test']
+    if n % 3:
+        raise ValueError('Expected equal family sizes')
+    family = np.array([a for a, _, _ in problems(n//3, True)])
+    lines = ['# Routing audit', '', 'Held-out mode counts are descriptive. No held-out labels select the modes.',
+             '', '|Bank|Arithmetic|Lookup|Order|Exceptions|No edit|Paired p vs clean|',
+             '|---|---|---|---|---:|---:|---:|']
+    for bank, b in policy['banks'].items():
+        a = np.array(b['actions'])
+        modes = [Counter(a[family == f]).most_common(1)[0] for f in np.unique(family)]
+        m = b['metrics']['learned']
+        lines.append('|' + bank + '|' + '|'.join(f'{name} ({count})' for name,count in modes)
+                     + f"|{n-sum(c for _,c in modes)}|{sum(a=='leave alone')}|"
+                     + f"{paired(m['wins'],m['losses']):.4f}|")
+    lines += ['', 'Paired p is the two-sided exact sign test on changed correctness, unadjusted across banks.',
+              'The token policy differs from its family modes on at most the reported exception count of prompts.',
+              'A family mode here describes choices after the run. It is not a training-only baseline.']
+    if trials is None:
+        return lines
+    split = int(trials['split'])
+    items = trials['items']
+    if (split != policy['train'] or len(items) != split+n or list(trials['actions']) != ACTIONS
+            or not np.array_equal(items[split:,0], family) or policy['cost'] != COST):
+        raise ValueError('Mismatched policy and trials')
+    lines += ['', '## Training-only family baseline and within-family shuffles', '',
+              '|Bank|Learned|Family fixed|Family net|Wins / losses vs family|Shuffle mean|Shuffle p|',
+              '|---|---:|---:|---:|---:|---:|---:|']
+    truth = items[:,2].astype(int)
+    ix = np.arange(n)
+    scores = trials['scores']
+    for i, bank in enumerate(trials['banks']):
+        b = policy['banks'][bank]
+        cols = [0]+list(range(1+i*18,19+i*18))
+        correct = scores[:,cols].argmax(2) == truth[:,None]
+        reward = correct.astype(float)-COST*trials['costs']
+        choice = np.array([ACTIONS.index(s) for s in b['actions']])
+        params = b['controller']
+        z = (trials['features'][split:]-params['mean'])/np.maximum(params['sd'],1e-6)
+        pred = (np.c_[np.ones(n), z] @ params['weight']).argmax(1)
+        if not np.array_equal(pred,choice):
+            raise ValueError('Saved controller and trials disagree')
+        fixed = np.zeros(n, int)
+        rng = np.random.default_rng(20261213)
+        draws = np.empty((4999,n),int)
+        for f in np.unique(family):
+            j = np.flatnonzero(family==f)
+            fixed[j] = reward[:split][items[:split,0]==f].mean(0).argmax()
+            draws[:,j] = choice[j][rng.random((len(draws),len(j))).argsort(1)]
+        hit = correct[split:][ix,choice]
+        base = correct[split:][ix,fixed]
+        null = correct[split:][ix,draws].sum(1)
+        p = (1+sum(null>=hit.sum()))/(1+len(draws))
+        lines.append(f'|{bank}|{hit.mean():.3f}|{base.mean():.3f}|{reward[split:][ix,fixed].mean():.3f}|'
+                     f'{sum(hit & ~base)} / {sum(base & ~hit)}|{null.mean()/n:.3f}|{p:.4f}|')
+    lines += ['', 'Family fixed uses the best mean training reward per known family. '
+              'Shuffle p tests accuracy above 4,999 within-family permutations of the learned choices, counting ties.']
+    return lines
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--runs',type=Path,default=Path('runs'))
+    args = p.parse_args()
+    policy = json.loads((args.runs/'policy.json').read_text())
+    path = args.runs/'trials.npz'
+    if path.exists():
+        with np.load(path,allow_pickle=False) as trials:
+            lines = audit(policy,trials)
+    else:
+        lines = audit(policy)
+    report = '\n'.join(lines)+'\n'
+    print(report)
+    (args.runs/'routing.md').write_text(report,encoding='utf-8')
+
+
+========================================
+FILE: test_followup.py
+========================================
+import unittest
+import numpy as np
+from arrow import parts, lag, residual, evaluate
+from buttons import ACTIONS, problems, report
+from routing import audit, paired
+import tempfile
+from pathlib import Path
+
+
+class FollowUp(unittest.TestCase):
+    def test_arrow_reversal(self):
+        x = residual(np.random.default_rng(7).normal(size=(80,10)))
+        s,a = parts(lag(x))
+        b,c = parts(lag(x[::-1]))
+        np.testing.assert_allclose(s,b,atol=1e-12)
+        np.testing.assert_allclose(a,-c,atol=1e-12)
+
+    def test_crossed_planes(self):
+        meta, rows = [], []
+        rng = np.random.default_rng(7)
+        for g in range(6):
+            for op in range(4):
+                for split in range(2):
+                    x = rng.normal(0,.1,(112,8))
+                    t = np.arange(112)*np.pi/32+rng.uniform(0,6)
+                    x[:,2*op:2*op+2] += np.c_[np.sin(t),np.cos(t)]
+                    rows.append(x)
+                    meta.append([g,op,split,split])
+        result = evaluate(rows,*np.array(meta).T)
+        self.assertEqual(result['arrow']['accuracy'],1.)
+        self.assertLess(result['arrow']['p'],.01)
+        self.assertGreater(result['arrow']['margin'],result['shuffled']['margin'])
+
+    def test_audit(self):
+        import contextlib,io
+        self.assertAlmostEqual(paired(11,3),.057373046875)
+        items = problems(8,False)+problems(4,True)
+        rng = np.random.default_rng(71)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            policy = report(items,24,rng.normal(size=(36,3)),rng.normal(size=(36,19,4)),
+                            np.zeros((36,len(ACTIONS))),['token'],Path(d),.25)
+            with np.load(Path(d)/'trials.npz') as t:
+                self.assertIn('Family fixed','\n'.join(audit(policy,t)))
+
+
+========================================
+FILE: test_lab.py
+========================================
+import tempfile
+import unittest
+from pathlib import Path
+import numpy as np
+from controls import analyze, pairs, run
+from buttons import problems, policy, evaluate, report
+
+
+def fixture():
+    rng = np.random.default_rng(311)
+    rows = np.arange(24*96).reshape(24, 96)
+    x = rng.normal(size=(24, 96, 16))
+    x[:, :, :3] += 5*rng.normal(size=(24, 1, 3))
+    return x.reshape(-1, 16), rows, np.arange(24)%2, np.arange(24)%5, np.arange(24)%7
+
+
+class Lab(unittest.TestCase):
+    def test_controls(self):
+        x, rows, seed, op, sub = fixture()
+        a, b = pairs(rows, np.random.default_rng(1))
+        self.assertTrue(np.all(a//96 == b//96))
+        result, bank = analyze(x, rows, seed, op, sub, 5)
+        self.assertGreater(np.mean(result['ordered']['lag']), .85)
+        self.assertLess(abs(np.mean(result['ordered']['centered'])), .1)
+        self.assertGreater(result['shuffle']['overlap'], .95)
+        x[rows[seed == 1]] *= 3
+        _, other = analyze(x, rows, seed, op[::-1], sub, 5)
+        for key in bank:
+            np.testing.assert_allclose(bank[key], other[key])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            np.savez(root/'test.npz', generated=np.ones(len(x)), passage=np.repeat(np.arange(24),96),
+                     p_seed=seed, p_operation=op, p_subject=sub, X_L14=x.astype(np.float16), X_L21=x.astype(np.float16))
+            run(root/'test.npz', root, 3)
+            self.assertTrue((root/'controls.md').exists())
+
+    def test_true_temporal(self):
+        x, rows, seed, op, sub = fixture()
+        x[:, :3] = np.tile(np.cos(2*np.pi*np.arange(96)[:,None]/16 + np.arange(3)), (24,1))
+        r, _ = analyze(x, rows, seed, op, sub, 10)
+        self.assertGreater(np.mean(r['ordered']['centered']), r['shuffle_p95']+.3)
+
+    def test_questions(self):
+        for test in (False, True):
+            p = problems(64 if test else 128, test)
+            self.assertEqual(len(set(q for _, q, _ in p)), len(p))
+            for family in ('lookup','arithmetic','order'):
+                counts = np.bincount([v for f, _, v in p if f == family])
+                self.assertEqual(len(set(counts)), 1)
+
+    def test_learning(self):
+        x = np.arange(100)[:, None] % 2
+        y = np.column_stack([1-x, x])
+        act, _ = policy(x, y, 80)
+        np.testing.assert_array_equal(act, x[80:, 0])
+        y[80:] = 0
+        np.testing.assert_array_equal(policy(x, y, 80)[0], act)
+
+    def test_tiny_qwen(self):
+        import torch
+        from transformers import Qwen3Config, Qwen3ForCausalLM
+        from harvest import Qwen
+        torch.set_num_threads(1)
+        torch.manual_seed(12)
+        cfg = Qwen3Config(vocab_size=64, hidden_size=16, intermediate_size=32, num_hidden_layers=16,
+                          num_attention_heads=2, num_key_value_heads=1, head_dim=8)
+        class Tokenizer:
+            eos_token_id = 0
+            def encode(self, text, **kwargs):
+                return [ord(c)%63+1 for c in text.strip()[-(4 + len(text)%5):]]
+        q = Qwen(Qwen3ForCausalLM(cfg), Tokenizer())
+        _, bank = analyze(*fixture(), 2)
+        names = ['ordered','shuffle','passage','token','random']
+        items = problems(4, False) + problems(4, True)
+        f, s, c = evaluate(q, bank, items, names, .1, 12)
+        self.assertEqual(s.shape, (24,91,4))
+        self.assertTrue(np.allclose(c[:, 1]+c[:, 7], 1))
+        self.assertTrue(np.all(c[:, 13] == 1))
+        self.assertGreater(np.abs(s[:, 1] - s[:, 0]).max(), 1e-6)
+        _, zero, _ = evaluate(q, bank, items[:2], names[:1], 0, 2)
+        np.testing.assert_allclose(zero, np.broadcast_to(s[:2,:1], zero.shape), atol=1e-6)
+        self.assertFalse(q.model.model.layers[14]._forward_hooks)
+        with tempfile.TemporaryDirectory() as d:
+            report(items, 12, f, s, c, names, Path(d), .1)
+            self.assertTrue((Path(d)/'policy.json').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+========================================
+FILE: runs\arrow.json
+========================================
+{
+  "subjects": [
+    "bicycle",
+    "doctor",
+    "football",
+    "forest",
+    "kitchen",
+    "music"
+  ],
+  "operations": [
+    "calculate",
+    "explain",
+    "plan",
+    "recall"
+  ],
+  "L14": {
+    "arrow": {
+      "margin": 0.007570672831299468,
+      "per_subject": [
+        0.0003533741519789347,
+        0.010113541528961734,
+        0.021479992647674726,
+        0.02229153075193517,
+        0.004347855656922102,
+        -0.013162257749675861
+      ],
+      "accuracy": 0.2916666666666667,
+      "p": 0.1254,
+      "scores": [
+        [
+          [
+            0.043372844196078286,
+            -0.021673112642782717,
+            0.036630559963051146,
+            -0.02840110477521704
+          ],
+          [
+            0.05833424659463441,
+            -0.01435808837618266,
+            0.00786940166043628,
+            -0.018750141616447006
+          ],
+          [
+            0.02383543550777207,
+            0.016158873562669877,
+            0.006273373579025788,
+            -0.03133602497382584
+          ],
+          [
+            0.05019227788601194,
+            -0.004967096257385464,
+            -0.014725301504522278,
+            -0.009485294989540548
+          ]
+        ],
+        [
+          [
+            0.0636979728454847,
+            -0.003715093986552977,
+            0.0010034339972132596,
+            -0.020893067167812498
+          ],
+          [
+            0.02394631426730709,
+            0.029876063506740706,
+            0.007643351887317253,
+            -0.041815510370050296
+          ],
+          [
+            0.030432228642360323,
+            -0.015845156956515297,
+            0.0008391248151697742,
+            0.008751360269353615
+          ],
+          [
+            0.042331050346247644,
+            0.011526457310786964,
+            0.017756802503152966,
+            -0.03358493813727889
+          ]
+        ],
+        [
+          [
+            0.09123357897768984,
+            -0.03259810791982633,
+            -0.006027312543799792,
+            -0.02397309475002494
+          ],
+          [
+            0.015602533650709552,
+            0.0022438412509204735,
+            0.011385170175784217,
+            -0.014300508757820239
+          ],
+          [
+            0.0649367706467882,
+            -0.034403268398667065,
+            0.015890969285376727,
+            -0.014827860649722517
+          ],
+          [
+            0.06443975555378907,
+            -0.05081182569005102,
+            0.021142490893861565,
+            -0.023260171519614545
+          ]
+        ],
+        [
+          [
+            0.07813648839477472,
+            -0.03685511949703943,
+            0.000780390882701672,
+            -0.019335794091753282
+          ],
+          [
+            0.0375090777568591,
+            -0.009532806595497004,
+            -0.0035845641790173246,
+            0.007593105948993244
+          ],
+          [
+            0.07545428147457449,
+            -0.06741622485515977,
+            0.005144472256047065,
+            0.023362254537868003
+          ],
+          [
+            0.04618965689691217,
+            -0.03002365328565504,
+            -0.014337320888543607,
+            0.02186333251932932
+          ]
+        ],
+        [
+          [
+            0.08833443460514494,
+            -0.05394284679695827,
+            -0.006242745750274164,
+            0.008251701957176377
+          ],
+          [
+            0.09765546651182795,
+            -0.036366674196623316,
+            -0.02017399209816143,
+            -0.02395415894471507
+          ],
+          [
+            0.10266817592451578,
+            -0.03203878756847657,
+            0.018755812830397955,
+            -0.05796243374331194
+          ],
+          [
+            0.04092413968820732,
+            -0.007153546870901877,
+            0.02184867954552321,
+            -0.030038933326414056
+          ]
+        ],
+        [
+          [
+            0.07430598424433821,
+            -0.029752185558127038,
+            0.006140014302159646,
+            -0.012007920300125508
+          ],
+          [
+            0.059436851090426186,
+            -0.04298348378940841,
+            0.091708099677214,
+            -0.07312529973152483
+          ],
+          [
+            0.03426453576589508,
+            0.019402603584957313,
+            -0.009776789519498518,
+            -0.019741903839658917
+          ],
+          [
+            0.0879944724727978,
+            0.010008455177307628,
+            -0.040447478948036374,
+            -0.029567994036373075
+          ]
+        ]
+      ]
+    },
+    "symmetric": {
+      "margin": 0.003420630429230261,
+      "per_subject": [
+        0.006347852950547008,
+        0.03258278152200109,
+        -0.0066806685418522175,
+        -0.03309408230672368,
+        -0.0211121150178908,
+        0.04248001396930016
+      ],
+      "accuracy": 0.3333333333333333,
+      "p": 0.3202,
+      "scores": [
+        [
+          [
+            0.029073182092976813,
+            0.026706686686581483,
+            -0.02359310244486234,
+            -0.0074319631931117035
+          ],
+          [
+            0.05891766356877026,
+            0.019938682109928968,
+            -0.005223026065874631,
+            -0.029141205006274755
+          ],
+          [
+            0.04415816161095849,
+            0.01235746423125299,
+            0.008882550829517308,
+            -0.041594083784515685
+          ],
+          [
+            0.046252519023783155,
+            -0.0034199913553412385,
+            -0.0034290139705691718,
+            -0.007649633463302781
+          ]
+        ],
+        [
+          [
+            0.12335893495882991,
+            -0.0060565368544022065,
+            -0.05713849865498162,
+            -0.03952864103398788
+          ],
+          [
+            0.009989794404790562,
+            0.020934701501928204,
+            0.01348067308856929,
+            -0.00936874484397814
+          ],
+          [
+            0.05419231129643033,
+            0.03361499329427669,
+            -0.03537161800507672,
+            -0.019075235885617017
+          ],
+          [
+            0.0231665541807284,
+            -0.01801748876926126,
+            0.007970520198090691,
+            0.019152341105875628
+          ]
+        ],
+        [
+          [
+            0.027870359425613632,
+            0.013952095311914698,
+            0.0009000723428841321,
+            -0.011846464373849404
+          ],
+          [
+            0.07843277030907202,
+            -0.05849249400194471,
+            -0.012325726647444142,
+            0.014086590177627794
+          ],
+          [
+            0.05690937160213894,
+            -0.04871529972416242,
+            0.0022399672336574175,
+            0.019939852801009128
+          ],
+          [
+            0.00517595242757234,
+            -0.041492143821386766,
+            0.02576889163509057,
+            0.03525481385542042
+          ]
+        ],
+        [
+          [
+            0.003965499615349222,
+            -0.009327962650655393,
+            -0.008426790020473343,
+            0.038242077339684315
+          ],
+          [
+            0.07789330956869715,
+            -0.036993948390006706,
+            -0.040392993458942164,
+            0.03138637040051682
+          ],
+          [
+            0.08728964388107155,
+            -0.00046706900123909007,
+            -0.045028687221063346,
+            -0.012133276305940204
+          ],
+          [
+            0.059323163455433627,
+            -0.0027304280365347414,
+            -0.03468827003504013,
+            0.0076700651476856
+          ]
+        ],
+        [
+          [
+            0.05561989648991606,
+            -0.05034111544264423,
+            0.02805667893804102,
+            -0.009323089671220782
+          ],
+          [
+            0.0556870661774775,
+            -0.08782586971786277,
+            0.0507529247369564,
+            0.010855044327455524
+          ],
+          [
+            0.0772082613870656,
+            -0.034135947331748705,
+            -0.014173124684870107,
+            -0.0018850248940852268
+          ],
+          [
+            0.03676005954705973,
+            -0.02146647254905782,
+            -0.007581414125923255,
+            0.006792961541045551
+          ]
+        ],
+        [
+          [
+            0.07540125104751638,
+            -0.00016388124866597198,
+            -0.03291267548088166,
+            0.0006125437317755066
+          ],
+          [
+            0.04634914036559875,
+            -0.013859069654164353,
+            -0.014980589308441183,
+            0.014811761604992483
+          ],
+          [
+            0.053807186375037425,
+            -0.0542812369185454,
+            0.015386450409413551,
+            0.021151464000347772
+          ],
+          [
+            -0.009981304895408072,
+            -0.030131194305560976,
+            -0.01098038764716069,
+            0.08742503283213107
+          ]
+        ]
+      ]
+    },
+    "slow_plane": {
+      "margin": 0.2558410666860205,
+      "per_subject": [
+        0.2593208541011895,
+        0.2621066732880332,
+        0.012457787925738872,
+        0.31271979499877417,
+        0.713985679988478,
+        -0.02554439018609071
+      ],
+      "accuracy": 0.20833333333333334,
+      "p": 0.0404,
+      "scores": [
+        [
+          [
+            0.5039191294364163,
+            -0.24184963091665063,
+            -0.29068362630267686,
+            0.9073925223302747
+          ],
+          [
+            0.9180863793212977,
+            0.8890515312000884,
+            -0.785456801713291,
+            -0.28887256504399256
+          ],
+          [
+            0.5061851877489668,
+            -0.07107968042316641,
+            -0.8384067858684295,
+            0.49113686646137866
+          ],
+          [
+            0.48736969367117383,
+            -0.22011726416869082,
+            -0.6792187322629364,
+            0.7270169912039118
+          ]
+        ],
+        [
+          [
+            -0.1166610614772391,
+            -0.03463233164451811,
+            -0.8422584902338778,
+            0.9629154861579556
+          ],
+          [
+            0.6434419836196611,
+            0.5782663843419671,
+            0.41339914542924405,
+            -0.6641305183145605
+          ],
+          [
+            0.6907372114067701,
+            0.8611838144506841,
+            0.08440176630526564,
+            -0.3117978295601917
+          ],
+          [
+            -0.058774080876595046,
+            -0.3048512555497689,
+            -0.6600171581991521,
+            0.7341582628773562
+          ]
+        ],
+        [
+          [
+            0.9700019577494552,
+            0.8139322672518488,
+            -0.8836042693969177,
+            0.23729466622386158
+          ],
+          [
+            0.8597267259610791,
+            0.47499146278488646,
+            -0.5534604880511976,
+            -0.06800438709174322
+          ],
+          [
+            0.8420331335953598,
+            0.9907035826999587,
+            -0.9049447375849565,
+            0.13833589807050958
+          ],
+          [
+            0.8449384236523929,
+            0.7600295242654261,
+            -0.9057382512923191,
+            0.53517807738299
+          ]
+        ],
+        [
+          [
+            -0.30274459687177696,
+            -0.9296074451758639,
+            0.970904924162666,
+            0.5705207749879828
+          ],
+          [
+            0.32412651842744317,
+            0.5584220457452388,
+            -0.8834246725636691,
+            -0.452953070265546
+          ],
+          [
+            0.5145481805189733,
+            -0.22637953260070287,
+            0.6198994394194982,
+            0.9676541474542927
+          ],
+          [
+            -0.17546093332626517,
+            -0.9217717320141913,
+            0.828117379394028,
+            0.5707271380351859
+          ]
+        ],
+        [
+          [
+            0.8501436446535293,
+            -0.7895766072648448,
+            0.32842200952051726,
+            -0.8414459080357811
+          ],
+          [
+            -0.7828974019337026,
+            0.9914589333431733,
+            -0.25843268035350303,
+            0.9922648247198045
+          ],
+          [
+            0.46683652128873326,
+            -0.9423854813052667,
+            0.3791623365508593,
+            -0.93720289090863
+          ],
+          [
+            0.8592631879767928,
+            -0.49377672927942007,
+            -0.6734929750520587,
+            -0.3889635714694368
+          ]
+        ],
+        [
+          [
+            0.7689364748826062,
+            -0.2942737151262186,
+            -0.4298636285384085,
+            0.8872998260336101
+          ],
+          [
+            -0.035475319738347166,
+            0.03365453877556416,
+            0.4100020655954008,
+            -0.11159235731439453
+          ],
+          [
+            0.8380651686941202,
+            -0.16417666447603815,
+            -0.7622060925571074,
+            0.9550516893761293
+          ],
+          [
+            0.9349896873864595,
+            0.6153471021711537,
+            -0.8777735519321623,
+            0.7666376188650088
+          ]
+        ]
+      ]
+    },
+    "shuffled": {
+      "margin": -0.011354009910893118,
+      "per_subject": [
+        -0.018962527834658908,
+        -0.01680932874542661,
+        0.0037015836651375714,
+        0.005232638446541797,
+        -0.017428284283555796,
+        -0.023858140713396772
+      ],
+      "accuracy": 0.125,
+      "p": 0.9544,
+      "scores": [
+        [
+          [
+            0.014028502743719256,
+            -0.014379549058735494,
+            0.007637969661530222,
+            -0.0028812141670151296
+          ],
+          [
+            0.020189144015839253,
+            0.003084475754518246,
+            -0.024430542200377103,
+            0.006027555716146743
+          ],
+          [
+            0.0521031414183064,
+            0.010397293771564993,
+            -0.06477381876310459,
+            0.009821119039566024
+          ],
+          [
+            -0.0019400639952727745,
+            -0.00447031903257834,
+            0.017120864957044336,
+            -0.003124137698428829
+          ]
+        ],
+        [
+          [
+            0.0042093428256283795,
+            -0.024809024559696545,
+            0.05995187466364354,
+            -0.024232811018791028
+          ],
+          [
+            0.009178697319752963,
+            0.0067993782278830146,
+            0.03141658627036921,
+            -0.03614751053971704
+          ],
+          [
+            0.05053706824623964,
+            -0.007846924161388748,
+            -0.020789962660720064,
+            -0.00969491635359508
+          ],
+          [
+            0.016726955098572274,
+            0.012394954088042164,
+            0.009348568028055606,
+            -0.028514901014002125
+          ]
+        ],
+        [
+          [
+            -0.021813181338188086,
+            0.01914241905924396,
+            0.014225263345241101,
+            -0.005851093764666474
+          ],
+          [
+            0.050328378694528185,
+            -0.01930004121720353,
+            -0.0028987229252582236,
+            -0.02126286782159383
+          ],
+          [
+            0.05809756311100741,
+            -0.04609867137077912,
+            0.03988605745501325,
+            -0.03693998128188155
+          ],
+          [
+            0.017328468132857062,
+            -0.03713768062628217,
+            0.0056749094162698265,
+            0.020902827750490703
+          ]
+        ],
+        [
+          [
+            0.015260428831287762,
+            -0.025499740392918094,
+            0.01962868496378756,
+            -0.001871375841385191
+          ],
+          [
+            0.045075955547119836,
+            -0.019568035096915112,
+            -0.00454295612239893,
+            -0.008994927410418992
+          ],
+          [
+            0.039739427027008854,
+            0.02426627704692777,
+            0.0012459216080476388,
+            -0.0604227206960652
+          ],
+          [
+            0.054129933011153965,
+            -0.06493841919651865,
+            -0.010404281938322026,
+            0.026047523776403868
+          ]
+        ],
+        [
+          [
+            -0.015817758062033775,
+            0.003853953934573332,
+            0.02192242370988853,
+            -0.003100851301482918
+          ],
+          [
+            0.04383753055620399,
+            -0.005234832118580117,
+            0.01294135854315491,
+            -0.035576766284559865
+          ],
+          [
+            0.025437011676002586,
+            -0.007683862331406465,
+            0.048991934974790374,
+            -0.05295466358241034
+          ],
+          [
+            0.009630472077776692,
+            0.026844527680785005,
+            0.04556001661106756,
+            -0.06741543149853532
+          ]
+        ],
+        [
+          [
+            0.02653143312430402,
+            -0.017760651576156028,
+            -0.015334687422950351,
+            0.027183139646381697
+          ],
+          [
+            0.04275339019255004,
+            -0.05456710095598271,
+            0.003976735884815796,
+            0.031525967110792814
+          ],
+          [
+            -0.014727027652713002,
+            0.006560501909910576,
+            -0.00028768993724480156,
+            0.03193827985672491
+          ],
+          [
+            0.025825958186378152,
+            -0.00868376482636956,
+            0.022190268098872683,
+            -0.021959835281917688
+          ]
+        ]
+      ]
+    }
+  },
+  "L21": {
+    "arrow": {
+      "margin": 0.0026671582604258556,
+      "per_subject": [
+        -0.03648891161752229,
+        0.02768191890003856,
+        0.024067173296512517,
+        0.00988617689169916,
+        0.008121967497672035,
+        -0.017265375405844854
+      ],
+      "accuracy": 0.2916666666666667,
+      "p": 0.3207,
+      "scores": [
+        [
+          [
+            -0.03997755359422059,
+            0.04533707504807143,
+            0.07491562982711525,
+            -0.044937449862419966
+          ],
+          [
+            -0.011075191147913865,
+            0.050906583699462035,
+            0.05793858714482359,
+            -0.05635637482440551
+          ],
+          [
+            -0.0003093863617185141,
+            0.0802359347579068,
+            -0.01429150452938185,
+            -0.04165035991892453
+          ],
+          [
+            -0.0023977340509117686,
+            0.08879005793800107,
+            0.02453009374783478,
+            -0.0709195446134625
+          ]
+        ],
+        [
+          [
+            0.02651034908797683,
+            0.03168669081183338,
+            0.023328227099062567,
+            -0.06631224728734689
+          ],
+          [
+            -0.0143822952721755,
+            0.11820237026412984,
+            0.010498633724188052,
+            -0.08268715841160039
+          ],
+          [
+            -0.013772018336373301,
+            0.07509168153151695,
+            0.01755529597394666,
+            -0.05384495971732474
+          ],
+          [
+            -0.0025907156816569877,
+            0.0930300410670401,
+            -0.005706607210755782,
+            -0.053427248953763246
+          ]
+        ],
+        [
+          [
+            0.0018911129740241473,
+            0.04641864014461053,
+            0.008645496313235291,
+            -0.03546324596004485
+          ],
+          [
+            0.019505255691012722,
+            0.060425937734948705,
+            0.012612701791334627,
+            -0.059662254634871334
+          ],
+          [
+            -0.0015764125706035097,
+            0.03747493910978204,
+            0.04541862831581835,
+            -0.0516751253566293
+          ],
+          [
+            0.00040292957649101097,
+            0.04763327870968253,
+            -0.01703125142602533,
+            -0.009038668709416334
+          ]
+        ],
+        [
+          [
+            -0.002591367255063013,
+            0.05120621860975689,
+            -0.0042385113210131106,
+            -0.030551020885393586
+          ],
+          [
+            -0.02889412375377569,
+            0.05301614046436061,
+            0.03295727353439973,
+            -0.024517355394086567
+          ],
+          [
+            -0.026572117550569447,
+            0.02022379159930145,
+            0.023289008469128902,
+            0.0005020606549617462
+          ],
+          [
+            -0.0014954475871488291,
+            0.04123813151764471,
+            0.006549056292287025,
+            -0.022033088872841743
+          ]
+        ],
+        [
+          [
+            0.03471993378163904,
+            0.024059463200273586,
+            0.0031406395023670184,
+            -0.039112174773003834
+          ],
+          [
+            0.032271662431470345,
+            0.05317792489336364,
+            0.0032110703372936755,
+            -0.06276815340423694
+          ],
+          [
+            0.014656470732489803,
+            0.09345024559990815,
+            -0.0018819924812925968,
+            -0.07575707960915722
+          ],
+          [
+            0.010457849587414128,
+            0.060371374203895586,
+            -0.011834172972126066,
+            -0.0361455979241592
+          ]
+        ],
+        [
+          [
+            -0.0254209903300306,
+            0.06047420950251276,
+            0.05607809046833979,
+            -0.061726163926669166
+          ],
+          [
+            -0.023019684695258846,
+            0.06288122268321084,
+            0.06978353056233327,
+            -0.08635574987695804
+          ],
+          [
+            -0.04666603612657047,
+            0.09202990954983697,
+            0.04340321481021214,
+            -0.0569075174371772
+          ],
+          [
+            0.012971433883474078,
+            0.07947790765605897,
+            0.042572168597490384,
+            -0.10368758273430097
+          ]
+        ]
+      ]
+    },
+    "symmetric": {
+      "margin": 0.016154140092260627,
+      "per_subject": [
+        0.014672744120221695,
+        0.052682977527229675,
+        0.03284728370452375,
+        -0.027969463369784103,
+        0.0166584989120159,
+        0.00803279965935684
+      ],
+      "accuracy": 0.375,
+      "p": 0.0299,
+      "scores": [
+        [
+          [
+            0.026106819569949848,
+            0.08525331231990575,
+            -0.019146964865903907,
+            -0.04478129164410687
+          ],
+          [
+            -0.00942782180130463,
+            0.10472355219173002,
+            0.02122154560121918,
+            -0.058687847121511746
+          ],
+          [
+            0.020254663404080445,
+            0.08263498237622206,
+            0.0022752280464981875,
+            -0.05399874946874037
+          ],
+          [
+            -0.0233054342741051,
+            0.08714358444186733,
+            0.017086494767781856,
+            -0.03966579874882328
+          ]
+        ],
+        [
+          [
+            0.12447150859788472,
+            0.010252545038020946,
+            -0.06512210572766909,
+            -0.05425006991673118
+          ],
+          [
+            -0.007896817583897854,
+            0.0868241690463584,
+            0.025660925144214537,
+            -0.03906293332031155
+          ],
+          [
+            -0.027481972796144026,
+            0.07455562732714459,
+            0.01662883019698055,
+            -0.012955195250466438
+          ],
+          [
+            -0.01351397997379511,
+            0.09917659827563283,
+            -0.013993725122866965,
+            -0.025402965701261385
+          ]
+        ],
+        [
+          [
+            -0.023017324119056572,
+            0.04586464972613801,
+            0.004203626597485105,
+            -0.0019794029330768926
+          ],
+          [
+            -0.020999063255617553,
+            0.062194641525775154,
+            -0.018752221568798425,
+            0.010664807999669982
+          ],
+          [
+            -0.03428695682071926,
+            0.05911601833014651,
+            0.014500557636817462,
+            0.014556162758043724
+          ],
+          [
+            -0.07835266088177094,
+            0.029963469034230594,
+            0.0037973033128581796,
+            0.08230983720742197
+          ]
+        ],
+        [
+          [
+            -0.0883555099939702,
+            0.082366141852037,
+            0.02180805188277642,
+            0.02916959636917784
+          ],
+          [
+            -0.004549509492094756,
+            0.08878131680326849,
+            -0.021861333463266085,
+            -0.011692430840168038
+          ],
+          [
+            -0.002686850917654024,
+            0.07312989330683412,
+            -0.0017512586993381147,
+            -0.028127242072374325
+          ],
+          [
+            0.007942458620159734,
+            0.05882815500395847,
+            0.014526859611121804,
+            -0.037601138302260556
+          ]
+        ],
+        [
+          [
+            0.0012371792969286671,
+            0.004049004749094894,
+            0.03577012490869785,
+            -0.02483902453378553
+          ],
+          [
+            -0.04368522429153495,
+            0.04830889534747911,
+            0.034442977115968575,
+            -0.0019529950606478434
+          ],
+          [
+            -0.049603808653409326,
+            0.08470619931220419,
+            0.03661656936611344,
+            -0.03214998445695569
+          ],
+          [
+            -0.019268852130444592,
+            0.07261897586450472,
+            -0.012056537644529769,
+            -0.00351836330273677
+          ]
+        ],
+        [
+          [
+            -0.025890797568714936,
+            0.11359308016091317,
+            -0.012459218359485562,
+            -0.013148644608030979
+          ],
+          [
+            -0.008384511449372377,
+            0.07585009392683428,
+            0.010438546211760488,
+            -0.02450921817701011
+          ],
+          [
+            0.03160767360968541,
+            0.07885709963732615,
+            -0.03270458708950929,
+            -0.00781471807393502
+          ],
+          [
+            -0.026741825316410416,
+            0.053601923802516986,
+            -0.034175790587759644,
+            0.06849795498555
+          ]
+        ]
+      ]
+    },
+    "slow_plane": {
+      "margin": -0.07940493429974334,
+      "per_subject": [
+        -0.11913970892623389,
+        -0.011060755164185013,
+        -0.37812080892476857,
+        0.16279061220693486,
+        -0.20867940774418933,
+        0.07778046275398187
+      ],
+      "accuracy": 0.125,
+      "p": 0.8103,
+      "scores": [
+        [
+          [
+            0.969211204412066,
+            0.31091641825624383,
+            0.04101988975854786,
+            -0.42533169775835894
+          ],
+          [
+            0.859532050878406,
+            0.7130005086767425,
+            -0.33603530171187,
+            0.13613590074500811
+          ],
+          [
+            0.29423061797909356,
+            0.4353201798194007,
+            -0.8026083431957804,
+            0.7821018771250391
+          ],
+          [
+            0.3243229515145184,
+            0.9740051382268075,
+            0.30207130562410023,
+            -0.12339909544565157
+          ]
+        ],
+        [
+          [
+            0.6068223243725778,
+            0.9823976090936599,
+            0.230006797404149,
+            0.1332593861361034
+          ],
+          [
+            0.957185698810469,
+            0.4125352639591171,
+            0.9858526396500513,
+            0.05932734262332013
+          ],
+          [
+            0.5205660753412851,
+            0.9764183763361233,
+            0.21533306146736386,
+            -0.22806545555097196
+          ],
+          [
+            0.30074463277960695,
+            0.7292547706125709,
+            -0.13539566304308306,
+            0.5582503996086291
+          ]
+        ],
+        [
+          [
+            0.6873131543732861,
+            -0.979976952419266,
+            0.9554468486289948,
+            0.8815909971101432
+          ],
+          [
+            0.6211762276065022,
+            -0.8801403277619892,
+            0.8408748982575147,
+            0.9660100454640455
+          ],
+          [
+            0.8514658080284835,
+            -0.4917058755309004,
+            0.3619540122630717,
+            0.8463116773754844
+          ],
+          [
+            0.501915430025863,
+            -0.5470891814545902,
+            0.5630978950266479,
+            -0.011904135200468865
+          ]
+        ],
+        [
+          [
+            0.48720092184553093,
+            0.4572008125450434,
+            0.8442455528364791,
+            0.6530320252809859
+          ],
+          [
+            0.3498297573959684,
+            0.5248072973925647,
+            0.8667375115211144,
+            0.6310514835610685
+          ],
+          [
+            0.5419629180740141,
+            0.3475837986838478,
+            0.8696522931941228,
+            0.7269826518816898
+          ],
+          [
+            0.27761200469352443,
+            -0.07564258721539996,
+            0.9795275589247976,
+            0.9695430991232321
+          ]
+        ],
+        [
+          [
+            -0.9666544271794839,
+            0.08335179819150029,
+            -0.9019108822826798,
+            0.46588295475701497
+          ],
+          [
+            -0.6430915934212301,
+            -0.5592548439888344,
+            -0.7200386352287369,
+            0.4238965924301181
+          ],
+          [
+            0.6744078243745472,
+            -0.049371605534026045,
+            0.854393735000183,
+            0.4205245220833603
+          ],
+          [
+            0.24950807041404416,
+            0.6340813938667857,
+            0.49740272176239514,
+            0.21501229232907568
+          ]
+        ],
+        [
+          [
+            0.5192777920343422,
+            -0.3876072029639904,
+            0.6345744937079817,
+            0.3350440877986651
+          ],
+          [
+            0.5989988646587068,
+            0.5874528159191927,
+            0.5810718135572253,
+            0.7979741609981864
+          ],
+          [
+            0.5142146863456863,
+            0.688823534271929,
+            0.6046791572872445,
+            0.6730107978286266
+          ],
+          [
+            0.46749671868654985,
+            0.7583537433084838,
+            0.5310415646831186,
+            0.6640445067355377
+          ]
+        ]
+      ]
+    },
+    "shuffled": {
+      "margin": 0.01960497245877019,
+      "per_subject": [
+        0.001350029850445355,
+        0.011404550941954408,
+        0.05306518556428907,
+        0.0280461725578877,
+        0.00863592669399209,
+        0.015127969144052527
+      ],
+      "accuracy": 0.2916666666666667,
+      "p": 0.0026,
+      "scores": [
+        [
+          [
+            -0.04806673796375565,
+            0.06336537501548813,
+            -0.0015618757625957074,
+            0.002897477397346973
+          ],
+          [
+            -0.06918753659422436,
+            0.06260550625439268,
+            0.03523351485804258,
+            -0.005038605537539362
+          ],
+          [
+            -0.06281839925105108,
+            0.05880208923419597,
+            -0.004345056665606233,
+            0.023629548117941497
+          ],
+          [
+            -0.06236534392846693,
+            0.0553850975613337,
+            0.011505818445728264,
+            0.011822127628817191
+          ]
+        ],
+        [
+          [
+            0.003173419306638111,
+            0.03125122729994601,
+            0.03611748982378067,
+            -0.05637797148204327
+          ],
+          [
+            -0.049567471457494225,
+            0.07816839574106324,
+            -0.010019546380195306,
+            -0.003876066893003083
+          ],
+          [
+            -0.005631355180155026,
+            0.06521504766636176,
+            -0.02331350773966334,
+            -0.021712489526429676
+          ],
+          [
+            -0.018713946116987165,
+            0.04941850216208451,
+            -0.009854439603171318,
+            -0.01032711010265576
+          ]
+        ],
+        [
+          [
+            0.03236955858231668,
+            0.040117374635093725,
+            -0.0393267918468235,
+            -0.02295065030321022
+          ],
+          [
+            -0.04505294958409334,
+            0.05276638354495559,
+            0.03718566589353199,
+            -0.0197766955775451
+          ],
+          [
+            -0.03397717121853518,
+            0.09266095265554887,
+            0.0638355027992463,
+            -0.08449385427223459
+          ],
+          [
+            -0.0443404844952766,
+            0.02367419580102897,
+            0.006419089459216211,
+            0.03333552437953811
+          ]
+        ],
+        [
+          [
+            -0.007720637821962794,
+            0.02582881069140521,
+            0.03079141251690224,
+            -0.038100237298311364
+          ],
+          [
+            -0.013238704662829863,
+            0.06214726299913958,
+            -0.00998432544377267,
+            -0.028531281941343453
+          ],
+          [
+            -0.06019216646697027,
+            0.08696079662669302,
+            0.031644570040088575,
+            -0.037780055302859626
+          ],
+          [
+            -0.0330457166356621,
+            0.032723129739241304,
+            -0.0017666554181883193,
+            0.010668497149053465
+          ]
+        ],
+        [
+          [
+            -0.039592222144380566,
+            0.08152360753727442,
+            0.008016547981886946,
+            -0.02564486313356466
+          ],
+          [
+            -0.04881454626030342,
+            0.09550146292600825,
+            0.02867024637122397,
+            -0.04364697607747975
+          ],
+          [
+            -0.05312236431266159,
+            0.09969217234296317,
+            0.007738074344124919,
+            -0.01793450085368764
+          ],
+          [
+            -0.04964368504818187,
+            0.07436900873411956,
+            0.012268049246541304,
+            -0.007192709507074104
+          ]
+        ],
+        [
+          [
+            0.043591287131785686,
+            0.011015264584260775,
+            -0.014718510686850221,
+            -0.023326503855580848
+          ],
+          [
+            -0.017841224234035544,
+            0.028475634479950822,
+            -0.024203480512302828,
+            0.03641905192292517
+          ],
+          [
+            -0.010535836294212397,
+            0.04143233459339445,
+            -0.00393722583821551,
+            -0.008361988971401661
+          ],
+          [
+            -0.010708219511330871,
+            0.06275222066338486,
+            -0.02515876319889327,
+            -0.0020297043641916883
+          ]
+        ]
+      ]
+    }
+  }
+}
+
+========================================
+FILE: runs\arrow.md
+========================================
+# Operation and time direction
+
+Primary: L14 arrow, signed match margin. Other rows exploratory. Accuracy chance 25%.
+
+|Block|Measure|Margin|Correct|Positive subjects|Permutation p|
+|---|---|---:|---:|---:|---:|
+|L14|arrow|+0.00757|0.292|5/6|0.1254|
+|L14|symmetric|+0.00342|0.333|3/6|0.3202|
+|L14|slow_plane|+0.25584|0.208|5/6|0.0404|
+|L14|shuffled|-0.01135|0.125|2/6|0.9544|
+|L21|arrow|+0.00267|0.292|4/6|0.3207|
+|L21|symmetric|+0.01615|0.375|5/6|0.0299|
+|L21|slow_plane|-0.07940|0.125|2/6|0.8103|
+|L21|shuffled|+0.01960|0.292|6/6|0.0026|
+
+
+========================================
+FILE: runs\buttons.md
+========================================
+# Button experiment
+
+384 training and 192 held-out problems. Push strength 0.25.
+
+|Bank|Policy|Correct|Arithmetic|Lookup|Order|Spend|Net|Wins / losses vs clean|
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+|ordered|clean|0.630|0.188|1.000|0.703|0.000|0.630|0 / 0|
+|ordered|fixed|0.651|0.219|1.000|0.734|0.019|0.651|6 / 2|
+|ordered|learned|0.641|0.250|0.984|0.688|0.328|0.634|6 / 4|
+|ordered|shuffled decisions|0.656|0.250|1.000|0.719|0.327|0.650|8 / 3|
+|ordered|oracle ceiling|0.745|0.391|1.000|0.844|0.053|0.744|22 / 0|
+|shuffle|clean|0.630|0.188|1.000|0.703|0.000|0.630|0 / 0|
+|shuffle|fixed|0.651|0.219|1.000|0.734|0.019|0.651|6 / 2|
+|shuffle|learned|0.646|0.219|0.984|0.734|0.055|0.645|6 / 3|
+|shuffle|shuffled decisions|0.651|0.219|1.000|0.734|0.055|0.650|6 / 2|
+|shuffle|oracle ceiling|0.734|0.391|1.000|0.812|0.042|0.734|20 / 0|
+|passage|clean|0.630|0.188|1.000|0.703|0.000|0.630|0 / 0|
+|passage|fixed|0.641|0.203|1.000|0.719|0.019|0.640|4 / 2|
+|passage|learned|0.641|0.250|1.000|0.672|0.668|0.627|6 / 4|
+|passage|shuffled decisions|0.651|0.234|1.000|0.719|0.668|0.638|7 / 3|
+|passage|oracle ceiling|0.734|0.406|1.000|0.797|0.048|0.733|20 / 0|
+|token|clean|0.630|0.188|1.000|0.703|0.000|0.630|0 / 0|
+|token|fixed|0.646|0.219|1.000|0.719|0.019|0.645|4 / 1|
+|token|learned|0.672|0.234|1.000|0.781|0.663|0.659|11 / 3|
+|token|shuffled decisions|0.646|0.234|1.000|0.703|0.661|0.633|5 / 2|
+|token|oracle ceiling|0.771|0.453|1.000|0.859|0.079|0.769|27 / 0|
+|random|clean|0.630|0.188|1.000|0.703|0.000|0.630|0 / 0|
+|random|fixed|0.630|0.188|1.000|0.703|0.000|0.630|0 / 0|
+|random|learned|0.635|0.188|0.969|0.750|0.792|0.620|6 / 5|
+|random|shuffled decisions|0.641|0.219|0.969|0.734|0.791|0.625|6 / 4|
+|random|oracle ceiling|0.755|0.422|1.000|0.844|0.053|0.754|24 / 0|
+
+The oracle uses held-out answers. It is an upper bound only.
+
+========================================
+FILE: runs\controls.json
+========================================
+{
+  "L14": {
+    "ordered": {
+      "lag": [
+        0.9224301386162447,
+        0.8701670675028377,
+        0.7707453781652
+      ],
+      "centered": [
+        0.2565174511058907,
+        0.2325635605556581,
+        0.17818156945319802
+      ],
+      "operation": [
+        0.746723614098181,
+        0.5191845285038694,
+        0.5513161939434145
+      ],
+      "subject": [
+        0.011818902156860848,
+        0.027610692139092792,
+        0.012892153498872053
+      ],
+      "overlap": 0.9999999999999994
+    },
+    "passage": {
+      "lag": [
+        0.8475023976946962,
+        0.7462002314677262,
+        0.5843128254593702
+      ],
+      "centered": [
+        0.24375379452382875,
+        0.13798710364132413,
+        0.07726438771395429
+      ],
+      "operation": [
+        0.6193918400650342,
+        0.46748782565570113,
+        0.393536668952266
+      ],
+      "subject": [
+        0.011554491346066339,
+        0.02208684166208945,
+        0.012635239105389913
+      ],
+      "overlap": 0.956911680228464
+    },
+    "token": {
+      "lag": [
+        0.765695862507501,
+        0.06402090540391674,
+        0.5995240623159653
+      ],
+      "centered": [
+        0.19450151216947026,
+        -0.009123897209507577,
+        0.062353470758541474
+      ],
+      "operation": [
+        0.5080216171544469,
+        0.021191379970746896,
+        0.3994674799511031
+      ],
+      "subject": [
+        0.016056801040318938,
+        0.004120686077892826,
+        0.014978782383170108
+      ],
+      "overlap": 0.6124466846155846
+    },
+    "shuffle": {
+      "lag": [
+        0.9296908234516056,
+        0.8716231961395918,
+        0.7767176528369141
+      ],
+      "centered": [
+        0.21077688331570515,
+        0.14813391380822147,
+        0.15539097293713633
+      ],
+      "operation": [
+        0.7872991129208654,
+        0.6043087393974858,
+        0.5550041621160482
+      ],
+      "subject": [
+        0.012917774854799691,
+        0.023891971649850192,
+        0.012223819483293954
+      ],
+      "overlap": 0.9797087013886004
+    },
+    "shuffle_centered": [
+      [
+        0.21077688331570515,
+        0.14813391380822147,
+        0.15539097293713633
+      ],
+      [
+        0.2118546010638464,
+        0.1279865804926943,
+        0.14737654895720487
+      ],
+      [
+        0.2174512982657253,
+        0.14479025105935692,
+        0.15870013080647505
+      ],
+      [
+        0.2036880572346765,
+        0.12380718393247324,
+        0.15561415423107336
+      ],
+      [
+        0.20057128901310972,
+        0.14315321504947506,
+        0.16548500031592173
+      ],
+      [
+        0.20307032338511893,
+        0.1328847329955775,
+        0.15062143827163962
+      ],
+      [
+        0.21624360047073293,
+        0.12391251387080433,
+        0.1540685718523072
+      ],
+      [
+        0.22434759318945943,
+        0.13731348978315375,
+        0.14009240732256217
+      ],
+      [
+        0.19107065172011614,
+        0.13485048174836103,
+        0.15732936244292514
+      ],
+      [
+        0.17593424222802043,
+        0.1573830828373688,
+        0.14487071873390941
+      ],
+      [
+        0.20924653775309526,
+        0.12873934525326927,
+        0.1477094583225981
+      ],
+      [
+        0.20599836217438514,
+        0.12870614152314225,
+        0.14707593417459222
+      ],
+      [
+        0.20765651364016524,
+        0.1399286143304346,
+        0.14023564351400866
+      ],
+      [
+        0.21170985818438443,
+        0.14148556136505808,
+        0.13082148605582675
+      ],
+      [
+        0.19609508744280896,
+        0.15238952449441892,
+        0.1504554000965659
+      ],
+      [
+        0.20019208560241736,
+        0.13085743310616763,
+        0.1455969351425228
+      ],
+      [
+        0.21642648620377825,
+        0.13110136113916585,
+        0.15607928976928007
+      ],
+      [
+        0.20483623377592336,
+        0.15152823200823318,
+        0.14613789110338746
+      ],
+      [
+        0.17171111602745803,
+        0.1600857888430143,
+        0.15707983098922032
+      ],
+      [
+        0.20493621087822111,
+        0.1431389338657512,
+        0.15386047152170704
+      ],
+      [
+        0.2116571140220596,
+        0.14711402690396383,
+        0.14972258887137913
+      ],
+      [
+        0.17683345945308263,
+        0.1481408009689395,
+        0.15605576993295484
+      ],
+      [
+        0.2080642767388664,
+        0.15222109316662444,
+        0.15461719610678687
+      ],
+      [
+        0.18924229565989284,
+        0.1489975717797238,
+        0.1362229962241635
+      ],
+      [
+        0.2124378213825281,
+        0.14118209064203896,
+        0.1451611767575934
+      ],
+      [
+        0.2014294840942441,
+        0.14030455630765543,
+        0.13715391727746268
+      ],
+      [
+        0.20178826162533176,
+        0.15680864807356848,
+        0.15307997965095682
+      ],
+      [
+        0.20079704874612025,
+        0.14231072275638348,
+        0.13292355233488454
+      ],
+      [
+        0.1965887806430048,
+        0.1542388393178703,
+        0.1563605702539966
+      ],
+      [
+        0.21201658078950683,
+        0.14156879713455084,
+        0.13403315428379337
+      ],
+      [
+        0.223111844042176,
+        0.1354258385608908,
+        0.13398442141812833
+      ],
+      [
+        0.21051950894834706,
+        0.1394579129875527,
+        0.1498005174102679
+      ],
+      [
+        0.22128512031790054,
+        0.13450962391691212,
+        0.13747549690989042
+      ],
+      [
+        0.20003064198520543,
+        0.139883268439848,
+        0.14926982080643292
+      ],
+      [
+        0.1997794552575712,
+        0.13010750138537178,
+        0.1511493221746066
+      ],
+      [
+        0.22209589283712222,
+        0.13237666316071758,
+        0.14652884989917125
+      ],
+      [
+        0.1961373739684694,
+        0.13802423225680518,
+        0.13744968684575018
+      ],
+      [
+        0.20565197842101884,
+        0.13616235884995803,
+        0.14391542390935652
+      ],
+      [
+        0.19639800310505473,
+        0.13351677662883274,
+        0.1429591902465268
+      ]
+    ],
+    "shuffle_p95": 0.1714539498853948
+  },
+  "L21": {
+    "ordered": {
+      "lag": [
+        0.9133976316267333,
+        0.8657269472378624,
+        0.8048099686389049
+      ],
+      "centered": [
+        0.14382830406658648,
+        0.2266343206716395,
+        0.17410639126758354
+      ],
+      "operation": [
+        0.7536168940392152,
+        0.5282900895151513,
+        0.45861019322596547
+      ],
+      "subject": [
+        0.015106090449409791,
+        0.040944321666634614,
+        0.041297105943349156
+      ],
+      "overlap": 1.0000000000000002
+    },
+    "passage": {
+      "lag": [
+        0.8101577669034825,
+        0.6677335792859809,
+        0.7037941051754046
+      ],
+      "centered": [
+        0.04982983878474354,
+        0.09427055394616504,
+        0.08433789565231445
+      ],
+      "operation": [
+        0.6913999642466754,
+        0.3779636805629788,
+        0.44891894742634975
+      ],
+      "subject": [
+        0.002456482291592061,
+        0.04799931193940865,
+        0.054691423841623524
+      ],
+      "overlap": 0.9378572563753017
+    },
+    "token": {
+      "lag": [
+        0.27645963197387563,
+        0.5821355184623033,
+        0.2615936956390476
+      ],
+      "centered": [
+        0.038045737426132986,
+        0.04637169069867686,
+        0.010519251986397525
+      ],
+      "operation": [
+        0.12507692372751147,
+        0.461219149355298,
+        0.13104228343789381
+      ],
+      "subject": [
+        0.013230789856583136,
+        0.010281222597887331,
+        0.026336613908262713
+      ],
+      "overlap": 0.49828750212769535
+    },
+    "shuffle": {
+      "lag": [
+        0.9126095804961833,
+        0.8772177303142504,
+        0.8085324817369561
+      ],
+      "centered": [
+        0.0932684185619335,
+        0.159529781901888,
+        0.12917155217538517
+      ],
+      "operation": [
+        0.793794430728052,
+        0.6286569415358713,
+        0.5399188546297493
+      ],
+      "subject": [
+        0.011692718383108959,
+        0.02482343267944727,
+        0.023923337270882947
+      ],
+      "overlap": 0.9658326592029866
+    },
+    "shuffle_centered": [
+      [
+        0.0932684185619335,
+        0.159529781901888,
+        0.12917155217538517
+      ],
+      [
+        0.0839556109788034,
+        0.13158570659559327,
+        0.13083631242315452
+      ],
+      [
+        0.07697282829219011,
+        0.14459686704262012,
+        0.1248648931966382
+      ],
+      [
+        0.07029370123664715,
+        0.14785333559967015,
+        0.12963734723598916
+      ],
+      [
+        0.07138381136839972,
+        0.1424422034883,
+        0.13336690094190584
+      ],
+      [
+        0.08134207819411944,
+        0.137240285844922,
+        0.14035719672226898
+      ],
+      [
+        0.07925838867940835,
+        0.12995221954044942,
+        0.13726491368274713
+      ],
+      [
+        0.08152141467290276,
+        0.15340789349692227,
+        0.14739022209073738
+      ],
+      [
+        0.06307737655586056,
+        0.1386062445262066,
+        0.13457518060803333
+      ],
+      [
+        0.06836368191207964,
+        0.14130391256088773,
+        0.13941514886397885
+      ],
+      [
+        0.0859604095217626,
+        0.12268859774709738,
+        0.13221031993532964
+      ],
+      [
+        0.07577599251030342,
+        0.15936740783192085,
+        0.11949765451089181
+      ],
+      [
+        0.08146766823172359,
+        0.15119411164552637,
+        0.13433012330420638
+      ],
+      [
+        0.0798026796575822,
+        0.15048104369615212,
+        0.12204618264433109
+      ],
+      [
+        0.0712769234338797,
+        0.15464393929323073,
+        0.14612185299712233
+      ],
+      [
+        0.07050183986115101,
+        0.1260125781728946,
+        0.14051688577608118
+      ],
+      [
+        0.0814992499160313,
+        0.15361034217760852,
+        0.1317830622394445
+      ],
+      [
+        0.08288960886166827,
+        0.1475277170615673,
+        0.1281083286489887
+      ],
+      [
+        0.06327757129441261,
+        0.1479133146709382,
+        0.14058819785160145
+      ],
+      [
+        0.07260597514319828,
+        0.1647600177532631,
+        0.12763286832287327
+      ],
+      [
+        0.07704294887959359,
+        0.12645648020513067,
+        0.1282778917969148
+      ],
+      [
+        0.06446087975188074,
+        0.1536412738229025,
+        0.13863288388966125
+      ],
+      [
+        0.09119029807794524,
+        0.14079045479660218,
+        0.1401557453675844
+      ],
+      [
+        0.07984078016078695,
+        0.17059803435203402,
+        0.12360279219596072
+      ],
+      [
+        0.08624902017560239,
+        0.13255430157345116,
+        0.14778958410903084
+      ],
+      [
+        0.07552995437725786,
+        0.13364526249427205,
+        0.13710616801485592
+      ],
+      [
+        0.07573237646686137,
+        0.1562233726007951,
+        0.14580950217907881
+      ],
+      [
+        0.06877440390843617,
+        0.1517579449740662,
+        0.12722385616564888
+      ],
+      [
+        0.07938632801604936,
+        0.15704477180716464,
+        0.12226466470641523
+      ],
+      [
+        0.09394345943515603,
+        0.15940882936665626,
+        0.12639713198831792
+      ],
+      [
+        0.08864316723199252,
+        0.13149615086059965,
+        0.13998171141823687
+      ],
+      [
+        0.08701373837177355,
+        0.13335676190712642,
+        0.13232159177958064
+      ],
+      [
+        0.09569142765161257,
+        0.14771873203244457,
+        0.1320892416645265
+      ],
+      [
+        0.0739448048653298,
+        0.16825405936426852,
+        0.12995750270764783
+      ],
+      [
+        0.0934038037676939,
+        0.15034689702004658,
+        0.1264016703915103
+      ],
+      [
+        0.08971974186518049,
+        0.14310960091503486,
+        0.1380601486590848
+      ],
+      [
+        0.09186539576334103,
+        0.1383347412726574,
+        0.11955862670532129
+      ],
+      [
+        0.0723347012507213,
+        0.1306428018260598,
+        0.1331180155465817
+      ],
+      [
+        0.07255023747941623,
+        0.13895819875883106,
+        0.13241048759522953
+      ]
+    ],
+    "shuffle_p95": 0.1266571513250126
+  }
+}
+
+========================================
+FILE: runs\controls.md
+========================================
+# Temporal controls
+
+Mean of three axes, evaluated on ordered seed 1.
+
+|Block|Fit|Lag 16|Within passage|Operation η²|Subject η²|Writer overlap|
+|---|---|---:|---:|---:|---:|---:|
+|L14|ordered|0.854|0.222|0.606|0.017|1.000|
+|L14|shuffle|0.859|0.171|0.649|0.016|0.980|
+|L14|passage|0.726|0.153|0.493|0.015|0.957|
+|L14|token|0.476|0.083|0.310|0.012|0.612|
+|L21|ordered|0.861|0.182|0.580|0.032|1.000|
+|L21|shuffle|0.866|0.127|0.654|0.020|0.966|
+|L21|passage|0.727|0.076|0.506|0.035|0.938|
+|L21|token|0.373|0.032|0.239|0.017|0.498|
+
+L14 ordered within-passage mean 0.222, 95th percentile across 39 shuffled fits 0.171.
+
+L21 ordered within-passage mean 0.182, 95th percentile across 39 shuffled fits 0.127.
+
+========================================
+FILE: runs\policy.json
+========================================
+{
+  "alpha": 0.25,
+  "cost": 0.02,
+  "train": 384,
+  "test": 192,
+  "banks": {
+    "ordered": {
+      "controller": {
+        "mean": [
+          0.13687367737293243,
+          2.0271482467651367,
+          -0.159591406583786,
+          5.315036296844482
+        ],
+        "sd": [
+          0.20935140550136566,
+          0.20480702817440033,
+          0.2078612595796585,
+          4.045362949371338
+        ],
+        "weight": [
+          [
+            0.0,
+            -0.013988797785325281,
+            -0.04190754353520799,
+            -0.016526889476263785,
+            -0.029217177113932583,
+            -0.039369533671853085,
+            -0.02414104984838716,
+            0.012262897196986637,
+            -0.03088426518040773,
+            0.004648741933884805,
+            -0.00804165889557096,
+            -0.018193934545010365,
+            -0.030884231654547345,
+            -0.00680204903872067,
+            -0.04233502400222589,
+            -0.009340133553242211,
+            -0.04741114036988969,
+            -0.03218273821743818,
+            -0.0372588319040642
+          ],
+          [
+            0.0,
+            -0.00987373829140894,
+            -0.017574775398521182,
+            0.001169234134475796,
+            -0.03060712158869124,
+            0.02594851397119556,
+            -0.013707217417802047,
+            0.021854473112172118,
+            0.01292058905839653,
+            -0.03637782357714821,
+            0.01573887171316287,
+            0.019612166315383834,
+            -0.03004085632163037,
+            0.00884860131787582,
+            0.011845564569699004,
+            0.009767383024271986,
+            0.0067239801706736645,
+            0.014660279709625655,
+            -0.017146916541121892
+          ],
+          [
+            0.0,
+            -0.006600732727393751,
+            -0.013218924587420137,
+            0.023938929990407185,
+            -0.030432132685191345,
+            0.026726438635677505,
+            -0.032907320759383206,
+            -0.0111630445428028,
+            -0.019927081200613157,
+            -0.022516029746405417,
+            -0.0011817400784109684,
+            -0.003307151346251447,
+            -0.01992663206858605,
+            -0.0006461186269467209,
+            0.011442026028236232,
+            0.0250730018558102,
+            -0.018616974254209214,
+            -0.0075042868215299315,
+            -0.030747775883110832
+          ],
+          [
+            0.0,
+            -0.001819077933664748,
+            -0.011516278879819453,
+            0.011471516868076154,
+            -0.0038961800488581414,
+            -0.011704263860496656,
+            -0.027629007634181225,
+            -0.028313437689663434,
+            -0.028802679494241104,
+            0.00407335713773529,
+            -0.014356742806719032,
+            -0.027268567647151763,
+            0.00420330889956927,
+            -0.0020573595540647545,
+            -0.0008545512851159979,
+            0.02302243395167601,
+            -0.008505331884487427,
+            -0.011449609657771018,
+            -0.02098432281775473
+          ],
+          [
+            0.0,
+            -0.010903919460829537,
+            0.026950997942709505,
+            0.00974780845538535,
+            0.004553961940451601,
+            0.03831944635189988,
+            0.0016121181728850796,
+            -0.013790365960021879,
+            0.03320961131063147,
+            -0.013251057947406915,
+            0.00932090133524737,
+            0.025726100069999442,
+            0.029654468527128608,
+            -0.019052420282658956,
+            0.030498819635927325,
+            -0.007343572585013673,
+            0.024268427576865658,
+            0.0121523068958103,
+            0.01876327223397121
+          ]
+        ]
+      },
+      "fixed": "late 0+",
+      "actions": [
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "both 1+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "late 0+",
+        "early 2-",
+        "late 1+",
+        "late 1+",
+        "both 2-",
+        "early 2-",
+        "early 2-",
+        "both 2-",
+        "late 0-",
+        "late 1+",
+        "early 2-",
+        "late 1+",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "late 1+",
+        "late 0-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "late 0-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "both 2-",
+        "early 2-",
+        "early 2-",
+        "late 1+",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "late 1+",
+        "both 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "early 2-",
+        "both 2-",
+        "early 2-",
+        "both 2-",
+        "both 2-",
+        "early 2-",
+        "early 2-",
+        "late 1+",
+        "early 2-",
+        "late 1+",
+        "early 2-",
+        "early 1-",
+        "late 1+",
+        "both 2-",
+        "early 2-",
+        "early 1-",
+        "early 2-",
+        "late 1+",
+        "early 2-",
+        "both 2-",
+        "both 2-",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 2-",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 2-",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 2-",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+",
+        "late 1+"
+      ],
+      "metrics": {
+        "clean": {
+          "accuracy": 0.6302083333333334,
+          "arithmetic": 0.1875,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.0,
+          "net": 0.6302083333333334,
+          "wins": 0,
+          "losses": 0
+        },
+        "fixed": {
+          "accuracy": 0.6510416666666666,
+          "arithmetic": 0.21875,
+          "lookup": 1.0,
+          "order": 0.734375,
+          "spend": 0.019240161404013634,
+          "net": 0.6506568634326868,
+          "wins": 6,
+          "losses": 2
+        },
+        "learned": {
+          "accuracy": 0.640625,
+          "arithmetic": 0.25,
+          "lookup": 0.984375,
+          "order": 0.6875,
+          "spend": 0.32831352949142456,
+          "net": 0.6340587300439134,
+          "wins": 6,
+          "losses": 4
+        },
+        "shuffled decisions": {
+          "accuracy": 0.65625,
+          "arithmetic": 0.25,
+          "lookup": 1.0,
+          "order": 0.71875,
+          "spend": 0.3265934884548187,
+          "net": 0.6497181306178087,
+          "wins": 8,
+          "losses": 3
+        },
+        "oracle ceiling": {
+          "accuracy": 0.7447916666666666,
+          "arithmetic": 0.390625,
+          "lookup": 1.0,
+          "order": 0.84375,
+          "spend": 0.052848707884550095,
+          "net": 0.7437346925551841,
+          "wins": 22,
+          "losses": 0
+        }
+      }
+    },
+    "shuffle": {
+      "controller": {
+        "mean": [
+          0.13687367737293243,
+          2.0271482467651367,
+          -0.159591406583786,
+          5.315036296844482
+        ],
+        "sd": [
+          0.20935140550136566,
+          0.20480702817440033,
+          0.2078612595796585,
+          4.045362949371338
+        ],
+        "weight": [
+          [
+            0.0,
+            -0.04190755348307144,
+            -0.01652689455819688,
+            -0.02667910600626564,
+            -0.011450742901473396,
+            -0.0317553262247133,
+            -0.03175528339664346,
+            -0.0283461977119821,
+            0.014800968165857676,
+            -0.0029655264072093947,
+            0.004648748305746534,
+            -0.025808152941798397,
+            -0.025808097527926774,
+            -0.04994923513705801,
+            -0.009340114079216871,
+            -0.04994921090782935,
+            -0.014416254348206006,
+            -0.0372588929889352,
+            -0.03725883008454303
+          ],
+          [
+            0.0,
+            -0.012553018320354171,
+            -0.0023065534689710667,
+            -0.03156025995286892,
+            0.0021681700843259725,
+            0.028169193065928272,
+            -0.00301098636410569,
+            0.016572765612788216,
+            0.02353887818031446,
+            0.026377703500224767,
+            -0.03624570628717362,
+            0.02967107969922451,
+            -0.022243189212180464,
+            0.02286850014487889,
+            0.0004668077895577193,
+            0.004216875888823506,
+            -0.012101662192872875,
+            0.02535983842814403,
+            -0.023743200043292348
+          ],
+          [
+            0.0,
+            -0.0037708777567762052,
+            0.026617611157895515,
+            -0.029537650651167705,
+            0.005520031949268416,
+            0.025224504143625148,
+            -0.004460243508969344,
+            -0.023724042353734126,
+            -0.014241219932516088,
+            -0.006021946625118833,
+            -0.033589202908126815,
+            0.006374186308269705,
+            -0.0227432263511601,
+            -0.004382209080322884,
+            0.001384243381117863,
+            -0.014743125125122152,
+            0.032137527710906166,
+            0.00523598183011696,
+            -0.020558548177525404
+          ],
+          [
+            0.0,
+            -0.0031159196081138535,
+            0.02932508839083977,
+            0.0012201974309821134,
+            0.005582980459189396,
+            -0.01894114354288829,
+            -0.0107910185050464,
+            -0.0307517086945984,
+            -0.035894650640008886,
+            -0.023587143951174804,
+            -0.003469107075562766,
+            -0.03836727616364682,
+            -0.0017634561713427705,
+            -0.018777057777283536,
+            0.007147594330567354,
+            -0.0043183073385441315,
+            0.023942316476915606,
+            -0.00790680437935783,
+            -0.015360100652355978
+          ],
+          [
+            0.0,
+            0.02921266351999493,
+            -0.0008249032113462943,
+            0.0040013469395695864,
+            -0.006237295899649976,
+            0.031209516682990265,
+            0.018981614939688803,
+            0.02718282005719679,
+            -0.015057717719181296,
+            0.0018482018863613455,
+            -0.017262673736165524,
+            0.043984790996767234,
+            0.02363173989914146,
+            0.027626150355016654,
+            -0.018191738832232948,
+            0.026777324167933214,
+            0.008960429706578057,
+            0.021981529567439383,
+            0.026762299457382628
+          ]
+        ]
+      },
+      "fixed": "late 0-",
+      "actions": [
+        "late 0-",
+        "late 0-",
+        "both 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "early 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 1-",
+        "late 0-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 0+",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 0+",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 0+",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 2-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "late 1-"
+      ],
+      "metrics": {
+        "clean": {
+          "accuracy": 0.6302083333333334,
+          "arithmetic": 0.1875,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.0,
+          "net": 0.6302083333333334,
+          "wins": 0,
+          "losses": 0
+        },
+        "fixed": {
+          "accuracy": 0.6510416666666666,
+          "arithmetic": 0.21875,
+          "lookup": 1.0,
+          "order": 0.734375,
+          "spend": 0.019240161404013634,
+          "net": 0.6506568634326868,
+          "wins": 6,
+          "losses": 2
+        },
+        "learned": {
+          "accuracy": 0.6458333333333334,
+          "arithmetic": 0.21875,
+          "lookup": 0.984375,
+          "order": 0.734375,
+          "spend": 0.05486235022544861,
+          "net": 0.6447360862818338,
+          "wins": 6,
+          "losses": 3
+        },
+        "shuffled decisions": {
+          "accuracy": 0.6510416666666666,
+          "arithmetic": 0.21875,
+          "lookup": 1.0,
+          "order": 0.734375,
+          "spend": 0.05493132397532463,
+          "net": 0.6499430403129433,
+          "wins": 6,
+          "losses": 2
+        },
+        "oracle ceiling": {
+          "accuracy": 0.734375,
+          "arithmetic": 0.390625,
+          "lookup": 1.0,
+          "order": 0.8125,
+          "spend": 0.042432039976119995,
+          "net": 0.7335263592171941,
+          "wins": 20,
+          "losses": 0
+        }
+      }
+    },
+    "passage": {
+      "controller": {
+        "mean": [
+          0.13687367737293243,
+          2.0271482467651367,
+          -0.159591406583786,
+          5.315036296844482
+        ],
+        "sd": [
+          0.20935140550136566,
+          0.20480702817440033,
+          0.2078612595796585,
+          4.045362949371338
+        ],
+        "weight": [
+          [
+            0.0,
+            -0.03683141848344125,
+            -0.01906494856642222,
+            -0.019064964124636454,
+            -0.04444563168510114,
+            -0.03429340355510312,
+            -0.026679117071727463,
+            -0.020731989125069586,
+            0.014800963902422167,
+            0.004648728055493809,
+            -0.02327007983358796,
+            -0.023270064177071798,
+            -0.033422297659615824,
+            -0.04233501195353509,
+            -0.014416267449520105,
+            -0.00934011364009275,
+            -0.05502535707486013,
+            -0.04741120267853529,
+            -0.029644603011765712
+          ],
+          [
+            0.0,
+            -0.0077864619332253596,
+            -0.009492900498263318,
+            -0.005298052051865912,
+            0.0017434191819549083,
+            0.03456669606386204,
+            -0.01800430271945141,
+            0.012666643208253557,
+            0.024661071101556138,
+            -0.02072096886978138,
+            0.019887366736611803,
+            0.011687206249762931,
+            -0.03291029146070159,
+            0.00032051552061579115,
+            0.015321743334801281,
+            -0.01723132479965709,
+            0.017805317435773318,
+            0.05119921396594313,
+            -0.04024706069152093
+          ],
+          [
+            0.0,
+            -0.002591936320184423,
+            0.012954600676189039,
+            0.0408677217958437,
+            -0.00762793774478326,
+            0.03199680857961467,
+            -0.023465714987259214,
+            -0.018281013703775155,
+            -0.01142831918942038,
+            -0.01421941723688628,
+            0.0028990510913512713,
+            -0.006086268778888703,
+            -0.020708948158443152,
+            0.008923052707650104,
+            0.007881246228806225,
+            0.025901550632873048,
+            -0.02819885468992349,
+            0.028359440582144717,
+            -0.033899512771424486
+          ],
+          [
+            0.0,
+            -0.00983629598709922,
+            0.017374681714840464,
+            0.03387163776513283,
+            -0.0135917147840175,
+            -0.019211763783723933,
+            -0.02819391250131999,
+            -0.02717744907725403,
+            -0.028546344194268342,
+            -0.006622147172429288,
+            -0.015304742263381323,
+            -0.026351472777478405,
+            0.00379091138598559,
+            0.0032174637647059815,
+            -8.078048684500696e-05,
+            0.04560428426916236,
+            -0.014815558974826564,
+            -0.02374874517844536,
+            -0.007127496744751488
+          ],
+          [
+            0.0,
+            0.026468728070927573,
+            -8.429705223523559e-06,
+            0.016429796409811334,
+            0.031222132530665032,
+            0.038237938815324696,
+            0.015172826268042075,
+            0.02252032283637058,
+            -0.01745343417534054,
+            -0.003538309859850097,
+            0.027920452047263736,
+            0.03159241181032647,
+            0.032988749779827894,
+            0.03144617059740535,
+            -0.008316599462123056,
+            -0.010468416487295249,
+            0.01979995946930073,
+            0.046581959761799005,
+            0.009660596687531693
+          ]
+        ]
+      },
+      "fixed": "late 0-",
+      "actions": [
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 1+",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "late 0-",
+        "both 2-",
+        "both 2-",
+        "late 0-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 0-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 0-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 1+",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 1+",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 1+",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 1+",
+        "both 2-",
+        "both 2-",
+        "both 2-",
+        "late 1+",
+        "both 2-",
+        "both 2-",
+        "both 2-"
+      ],
+      "metrics": {
+        "clean": {
+          "accuracy": 0.6302083333333334,
+          "arithmetic": 0.1875,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.0,
+          "net": 0.6302083333333334,
+          "wins": 0,
+          "losses": 0
+        },
+        "fixed": {
+          "accuracy": 0.640625,
+          "arithmetic": 0.203125,
+          "lookup": 1.0,
+          "order": 0.71875,
+          "spend": 0.019240161404013634,
+          "net": 0.6402401967660202,
+          "wins": 4,
+          "losses": 2
+        },
+        "learned": {
+          "accuracy": 0.640625,
+          "arithmetic": 0.25,
+          "lookup": 1.0,
+          "order": 0.671875,
+          "spend": 0.6680478453636169,
+          "net": 0.6272640438561817,
+          "wins": 6,
+          "losses": 4
+        },
+        "shuffled decisions": {
+          "accuracy": 0.6510416666666666,
+          "arithmetic": 0.234375,
+          "lookup": 1.0,
+          "order": 0.71875,
+          "spend": 0.667840301990509,
+          "net": 0.6376848604286351,
+          "wins": 7,
+          "losses": 3
+        },
+        "oracle ceiling": {
+          "accuracy": 0.734375,
+          "arithmetic": 0.40625,
+          "lookup": 1.0,
+          "order": 0.796875,
+          "spend": 0.04752714931964874,
+          "net": 0.7334244570456576,
+          "wins": 20,
+          "losses": 0
+        }
+      }
+    },
+    "token": {
+      "controller": {
+        "mean": [
+          0.13687367737293243,
+          2.0271482467651367,
+          -0.159591406583786,
+          5.315036296844482
+        ],
+        "sd": [
+          0.20935140550136566,
+          0.20480702817440033,
+          0.2078612595796585,
+          4.045362949371338
+        ],
+        "weight": [
+          [
+            0.0,
+            -0.029217196085314156,
+            -0.021603011832857625,
+            -0.04698372884375432,
+            -0.03429331331425177,
+            -0.011450766133280634,
+            -0.04698369496231666,
+            0.012262904155264535,
+            -0.033422323656190495,
+            -0.018193962846832296,
+            -0.033422324222060595,
+            0.012262908654880634,
+            -0.020731999785489116,
+            -0.014416237589608544,
+            -0.024568514908862134,
+            -0.024568518735799197,
+            -0.02710652368210587,
+            -0.004263955705457961,
+            -0.05756341264191989
+          ],
+          [
+            0.0,
+            -0.01851122957746334,
+            0.0003852258466253105,
+            -0.007534144185464706,
+            -0.010438830340543472,
+            0.014521029090833054,
+            -0.006623834419245342,
+            0.015322677196450129,
+            -0.00046154502874228026,
+            0.04733648950935753,
+            -0.013348523100315821,
+            0.004827108078235193,
+            0.012866113656653614,
+            -0.0011462990317790557,
+            -0.008866006314720367,
+            0.002307065960847234,
+            -0.05543084296374123,
+            -0.025439440477113242,
+            -0.00046932760286591215
+          ],
+          [
+            0.0,
+            -0.02451340081808176,
+            -0.004889161505891658,
+            0.05175515418453675,
+            -0.052244172662310594,
+            0.034652748057282225,
+            -0.014452908252120221,
+            -0.01333966347846186,
+            -0.020498494002064507,
+            0.005522786511524776,
+            -0.005271473108621136,
+            -0.012124175549692655,
+            -0.006033812657354578,
+            -0.019926454411673223,
+            -0.0023145752092738245,
+            -0.0046212473602764755,
+            -0.03624276580785839,
+            0.012604141479247355,
+            -0.030544691405549905
+          ],
+          [
+            0.0,
+            -0.004039456787697529,
+            -0.00708236829862306,
+            0.021233228058674006,
+            -0.05596230214643467,
+            0.0008201199028502473,
+            0.0030562597729626817,
+            -0.028619009437708523,
+            -0.029067883759962727,
+            -0.04259398140464073,
+            0.006889837406077513,
+            -3.650649853129512e-05,
+            -0.0170103530049654,
+            -0.006447361411884377,
+            0.0044250933343714105,
+            -0.019719762573632872,
+            0.013682332128084358,
+            0.02725057423289026,
+            -0.0029492058366481872
+          ],
+          [
+            0.0,
+            -0.0021689542345796854,
+            0.0026571039336002024,
+            0.0558295319010093,
+            0.014801640120898714,
+            0.01263348438184756,
+            0.02186349433128168,
+            -0.013695285395427702,
+            0.03604763262134454,
+            0.028956677971737135,
+            0.03571033266308412,
+            -0.021368020029129697,
+            0.021654264254798588,
+            -0.01860682182797422,
+            0.005026095600028736,
+            0.01241216696359479,
+            -0.0014150752780247608,
+            -0.011336201461088838,
+            0.01731707533941916
+          ]
+        ]
+      },
+      "fixed": "late 0+",
+      "actions": [
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "late 2+",
+        "early 1-",
+        "early 1-",
+        "late 2+",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "early 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-",
+        "both 1-"
+      ],
+      "metrics": {
+        "clean": {
+          "accuracy": 0.6302083333333334,
+          "arithmetic": 0.1875,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.0,
+          "net": 0.6302083333333334,
+          "wins": 0,
+          "losses": 0
+        },
+        "fixed": {
+          "accuracy": 0.6458333333333334,
+          "arithmetic": 0.21875,
+          "lookup": 1.0,
+          "order": 0.71875,
+          "spend": 0.019240161404013634,
+          "net": 0.6454485300993534,
+          "wins": 4,
+          "losses": 1
+        },
+        "learned": {
+          "accuracy": 0.671875,
+          "arithmetic": 0.234375,
+          "lookup": 1.0,
+          "order": 0.78125,
+          "spend": 0.66274493932724,
+          "net": 0.6586201010621456,
+          "wins": 11,
+          "losses": 3
+        },
+        "shuffled decisions": {
+          "accuracy": 0.6458333333333334,
+          "arithmetic": 0.234375,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.6612792015075684,
+          "net": 0.6326077501191018,
+          "wins": 5,
+          "losses": 2
+        },
+        "oracle ceiling": {
+          "accuracy": 0.7708333333333334,
+          "arithmetic": 0.453125,
+          "lookup": 1.0,
+          "order": 0.859375,
+          "spend": 0.07851097732782364,
+          "net": 0.7692631138211254,
+          "wins": 27,
+          "losses": 0
+        }
+      }
+    },
+    "random": {
+      "controller": {
+        "mean": [
+          0.13687367737293243,
+          2.0271482467651367,
+          -0.159591406583786,
+          5.315036296844482
+        ],
+        "sd": [
+          0.20935140550136566,
+          0.20480702817440033,
+          0.2078612595796585,
+          4.045362949371338
+        ],
+        "weight": [
+          [
+            0.0,
+            -0.039369501201817134,
+            -0.02921722981903389,
+            -0.008912643633064586,
+            -0.04952179317809208,
+            -0.054597973761586246,
+            -0.02921722182281536,
+            -0.010579712340776667,
+            -0.023270095932026173,
+            -0.0004274556967231391,
+            -0.015655826455470444,
+            -0.013117771195192304,
+            -0.005503596894915153,
+            -0.006802095107083862,
+            -0.04994926605688577,
+            -0.019492373983455248,
+            -0.04741116527106654,
+            -0.06010156284289656,
+            -0.019492405656877987
+          ],
+          [
+            0.0,
+            0.0017169407358647178,
+            0.018971508200517743,
+            -0.004800071184262925,
+            0.02241601486654828,
+            0.06497427195519499,
+            0.013971187596977245,
+            -0.0036266993329005927,
+            0.05860543366845909,
+            0.030151931595058218,
+            -0.017849660376860785,
+            -0.00598745543510713,
+            0.027508459210648154,
+            0.03125512057893766,
+            0.06564621996818357,
+            0.011206717045736206,
+            0.026207193334390748,
+            0.07033226469049797,
+            0.015825326964146538
+          ],
+          [
+            0.0,
+            -0.0015002821794318504,
+            -0.01867497121171223,
+            -0.028780308045240063,
+            -0.00419795837691178,
+            0.005195739435622357,
+            -0.014460849610639584,
+            -0.0035770305472171294,
+            -0.010558509680545933,
+            -0.010761005594932324,
+            -0.01672597986458655,
+            -0.0065432799547394,
+            -0.006145377480740747,
+            0.05057885458850615,
+            -0.007959589570953447,
+            -0.019049224623802354,
+            -0.0021993608413196338,
+            0.01913247585586318,
+            0.011417409195371169
+          ],
+          [
+            0.0,
+            0.006851118324374383,
+            -0.03219666527118064,
+            -0.026974370828473822,
+            -0.027965148194557796,
+            -0.04299084880169424,
+            -0.03167885846315113,
+            0.011810113824079725,
+            -0.08805568018326498,
+            -0.03637805729552739,
+            -0.018341510056793558,
+            -0.016044274484876563,
+            -0.02747763011469089,
+            0.039056898136803964,
+            -0.06616482055114987,
+            -0.06232866899587675,
+            -0.02897434026675307,
+            -0.04023260414467516,
+            0.004230609280545144
+          ],
+          [
+            0.0,
+            0.018978474277360945,
+            0.0019014132352636356,
+            -0.013115771726251085,
+            0.032446847248299444,
+            0.03817497992243478,
+            0.013764249158561738,
+            0.006715078613244681,
+            0.04039885614252233,
+            0.0011030422566510963,
+            0.019179311356056945,
+            0.02232557236596241,
+            0.004400642610906763,
+            0.00013510604267614082,
+            0.032119859612570655,
+            0.013253383837871188,
+            0.034009558256237714,
+            0.05128251171825066,
+            0.002309944247081989
+          ]
+        ]
+      },
+      "fixed": "leave alone",
+      "actions": [
+        "both 0+",
+        "early 1+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "early 1+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "late 1+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "late 1+",
+        "both 0+",
+        "both 0+",
+        "late 1+",
+        "early 1+",
+        "both 0+",
+        "late 1+",
+        "both 0+",
+        "late 1+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "early 1+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "both 0+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "late 0-",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "early 1+",
+        "early 1+",
+        "late 1-",
+        "late 1-",
+        "early 1+"
+      ],
+      "metrics": {
+        "clean": {
+          "accuracy": 0.6302083333333334,
+          "arithmetic": 0.1875,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.0,
+          "net": 0.6302083333333334,
+          "wins": 0,
+          "losses": 0
+        },
+        "fixed": {
+          "accuracy": 0.6302083333333334,
+          "arithmetic": 0.1875,
+          "lookup": 1.0,
+          "order": 0.703125,
+          "spend": 0.0,
+          "net": 0.6302083333333334,
+          "wins": 0,
+          "losses": 0
+        },
+        "learned": {
+          "accuracy": 0.6354166666666666,
+          "arithmetic": 0.1875,
+          "lookup": 0.96875,
+          "order": 0.75,
+          "spend": 0.7920530438423157,
+          "net": 0.6195756077536316,
+          "wins": 6,
+          "losses": 5
+        },
+        "shuffled decisions": {
+          "accuracy": 0.640625,
+          "arithmetic": 0.21875,
+          "lookup": 0.96875,
+          "order": 0.734375,
+          "spend": 0.7906045317649841,
+          "net": 0.6248129103795085,
+          "wins": 6,
+          "losses": 4
+        },
+        "oracle ceiling": {
+          "accuracy": 0.7552083333333334,
+          "arithmetic": 0.421875,
+          "lookup": 1.0,
+          "order": 0.84375,
+          "spend": 0.05310641601681709,
+          "net": 0.7541462049328705,
+          "wins": 24,
+          "losses": 0
+        }
+      }
+    }
+  }
+}
+
+========================================
+FILE: runs\routing.md
+========================================
+# Routing audit
+
+Held-out mode counts are descriptive. No held-out labels select the modes.
+
+|Bank|Arithmetic|Lookup|Order|Exceptions|No edit|Paired p vs clean|
+|---|---|---|---|---:|---:|---:|
+|ordered|late 0+ (53)|early 2- (38)|late 1+ (61)|40|0|0.7539|
+|shuffle|late 0- (56)|late 1- (61)|late 1- (63)|12|0|0.5078|
+|passage|late 0- (55)|both 2- (61)|both 2- (57)|19|0|0.7539|
+|token|late 2+ (64)|early 1- (63)|both 1- (64)|1|0|0.0574|
+|random|both 0+ (55)|early 1+ (63)|late 1- (33)|41|0|1.0000|
+
+Paired p is the two-sided exact sign test on changed correctness, unadjusted across banks.
+The token policy differs from its family modes on at most the reported exception count of prompts.
+A family mode here describes choices after the run. It is not a training-only baseline.
+
+## Training-only family baseline and within-family shuffles
+
+|Bank|Learned|Family fixed|Family net|Wins / losses vs family|Shuffle mean|Shuffle p|
+|---|---:|---:|---:|---:|---:|---:|
+|ordered|0.641|0.635|0.635|2 / 1|0.634|0.2386|
+|shuffle|0.646|0.651|0.651|0 / 1|0.645|0.7842|
+|passage|0.641|0.641|0.640|3 / 3|0.630|0.1398|
+|token|0.672|0.651|0.651|6 / 2|0.667|0.0136|
+|random|0.635|0.635|0.622|5 / 5|0.637|0.7366|
+
+Family fixed uses the best mean training reward per known family. Shuffle p tests accuracy above 4,999 within-family permutations of the learned choices, counting ties.
+
+
