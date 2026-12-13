@@ -10,7 +10,7 @@ In PowerShell, use the Python environment that already ran the original Qwen exp
 
 ~~~powershell
 cd D:\anttiluode
-git clone https://github.com/anttiluode/https-github.com-anttiluode-PulsatingConceptHead2.git PulsatingConceptHead2
+git clone https://github.com/anttiluode/PulsatingConceptHead2.git
 cd PulsatingConceptHead2
 python3.13 controls.py --harvest ..\PulsatingConceptHead\runs\harvest_ops.npz
 python3.13 buttons.py
